@@ -10,6 +10,7 @@ use App\Services\AuditTrailService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Validator;
 use Carbon\Carbon;
 
 class CustomerController extends Controller
@@ -89,7 +90,26 @@ class CustomerController extends Controller
      */
     public function show(Customer $customer, Request $request)
     {
-        $currentMonth = $request->input('month', now()->format('Y-m'));
+        $validator = Validator::make($request->only(['month']), [
+            'month' => ['nullable', 'date'],
+        ], [
+            'month.date' => 'Month filter must be a valid date.',
+        ]);
+
+        if ($validator->fails()) {
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'message' => $validator->errors()->first(),
+                    'errors'  => $validator->errors(),
+                ], 422);
+            }
+
+            return redirect()
+                ->route('customers.show', $customer)
+                ->withErrors($validator);
+        }
+
+        $currentMonth = $request->input('month') ?: now()->format('Y-m');
         $startOfMonth = Carbon::parse($currentMonth)->startOfMonth();
         $endOfMonth = Carbon::parse($currentMonth)->endOfMonth();
 
@@ -177,7 +197,7 @@ class CustomerController extends Controller
             ])
             ->orderBy('created_at', 'desc');
 
-        if ($auditMonth !== 'all' && preg_match('/^\d{4}-\d{2}$/', $auditMonth)) {
+        if ($auditMonth !== 'all' && preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', (string) $auditMonth)) {
             $mStart = Carbon::parse($auditMonth)->startOfMonth();
             $mEnd = Carbon::parse($auditMonth)->endOfMonth();
             $auditQuery->whereBetween('created_at', [$mStart, $mEnd]);
