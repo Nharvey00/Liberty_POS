@@ -39,6 +39,13 @@
                     <span>Point of Sale</span>
                 </a>
 
+                <!-- Tank Swapping (All roles: Cashier, Manager, Owner) -->
+                <a href="{{ route('tank-swaps.index') }}" 
+                   class="flex items-center gap-3.5 px-4 py-2.5 rounded-[12px] text-[14px] font-semibold transition-colors {{ request()->routeIs('tank-swaps.*') ? 'bg-[#2E66AD] text-white shadow-sm' : 'text-[#88A6D3] hover:bg-[#152441] hover:text-white' }}">
+                    <svg class="w-5 h-5 {{ request()->routeIs('tank-swaps.*') ? 'text-white' : 'text-[#88A6D3]' }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 3l4 4-4 4"/><path d="M20 7H4"/><path d="M8 21l-4-4 4-4"/><path d="M4 17h16"/></svg>
+                    <span>Tank Swapping</span>
+                </a>
+
                 @if(Auth::user()->isCashier())
                     <a href="{{ route('cashier.sales') }}" 
                        class="flex items-center gap-3.5 px-4 py-2.5 rounded-[12px] text-[14px] font-semibold transition-colors {{ request()->routeIs('cashier.sales') ? 'bg-[#2E66AD] text-white shadow-sm' : 'text-[#88A6D3] hover:bg-[#152441] hover:text-white' }}">

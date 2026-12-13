@@ -21,6 +21,9 @@ class InventoryMovement extends Model
     public const TYPE_LOST_WRITEOFF     = 'lost_writeoff';
     public const TYPE_MANUAL_ADJUSTMENT = 'manual_adjustment';
     public const TYPE_INITIAL_STOCK     = 'initial_stock';
+    public const TYPE_TANK_SWAP_IN      = 'tank_swap_in';
+    public const TYPE_TANK_SWAP_OUT     = 'tank_swap_out';
+    public const TYPE_TANK_SWAP_VOID    = 'tank_swap_void';
 
     protected $fillable = [
         'movement_uuid',
@@ -105,6 +108,9 @@ class InventoryMovement extends Model
             self::TYPE_LOST_WRITEOFF     => 'Lost / Shrinkage Write-Off',
             self::TYPE_MANUAL_ADJUSTMENT => 'Manual Inventory Adjustment',
             self::TYPE_INITIAL_STOCK     => 'Initial Stock Registration',
+            self::TYPE_TANK_SWAP_IN      => 'Tank Swap (In)',
+            self::TYPE_TANK_SWAP_OUT     => 'Tank Swap (Out)',
+            self::TYPE_TANK_SWAP_VOID    => 'Tank Swap Void Reversal',
             default                      => ucwords(str_replace('_', ' ', (string) $this->movement_type)),
         };
     }

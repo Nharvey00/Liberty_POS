@@ -125,8 +125,8 @@
                             @forelse($movements as $mv)
                                 @php
                                     $typeLabel = $movementTypes[$mv->movement_type] ?? \Illuminate\Support\Str::headline($mv->movement_type);
-                                    $isPositiveType = in_array($mv->movement_type, ['stock_in', 'initial_stock', 'void_restock', 'return_in'], true);
-                                    $isNegativeType = in_array($mv->movement_type, ['damaged_writeoff', 'expired_writeoff', 'lost_writeoff', 'supplier_return'], true);
+                                    $isPositiveType = in_array($mv->movement_type, ['stock_in', 'initial_stock', 'void_restock', 'return_in', 'tank_swap_in'], true);
+                                    $isNegativeType = in_array($mv->movement_type, ['damaged_writeoff', 'expired_writeoff', 'lost_writeoff', 'supplier_return', 'tank_swap_out'], true);
                                 @endphp
                                 <tr class="hover:bg-[#F8FAFC] transition-colors">
                                     <td class="py-3 px-3 border-b border-[#EEF1F5] whitespace-nowrap align-top">

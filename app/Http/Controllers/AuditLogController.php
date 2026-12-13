@@ -24,7 +24,7 @@ class AuditLogController extends Controller
         'inventory' => ['label' => 'Inventory',          'modules' => ['inventory']],
         'products'  => ['label' => 'Products',           'modules' => ['products']],
         'credit'    => ['label' => 'Customers & Credit', 'modules' => ['credit_accounts', 'payments', 'statements', 'customers']],
-        'admin'     => ['label' => 'Admin & Security',   'modules' => ['users', 'auth', 'audit_trail']],
+        'admin'     => ['label' => 'Admin & Security',   'modules' => ['users', 'auth', 'audit_trail', 'admin']],
     ];
 
     /**
@@ -33,6 +33,11 @@ class AuditLogController extends Controller
     public const MOVEMENT_GROUPS = [
         'stock_in'   => ['label' => 'Stock In',      'types' => [InventoryMovement::TYPE_STOCK_IN, InventoryMovement::TYPE_INITIAL_STOCK]],
         'sales'      => ['label' => 'Sales',         'types' => [InventoryMovement::TYPE_SALE_OUT]],
+        'swaps'      => ['label' => 'Tank Swaps',    'types' => [
+            InventoryMovement::TYPE_TANK_SWAP_IN,
+            InventoryMovement::TYPE_TANK_SWAP_OUT,
+            InventoryMovement::TYPE_TANK_SWAP_VOID,
+        ]],
         'restocks'   => ['label' => 'Void Restocks', 'types' => [InventoryMovement::TYPE_VOID_RESTOCK, InventoryMovement::TYPE_CUSTOMER_RETURN]],
         'write_offs' => ['label' => 'Write-Offs & Adjustments', 'types' => [
             InventoryMovement::TYPE_DAMAGED_WRITEOFF,
@@ -295,6 +300,9 @@ class AuditLogController extends Controller
             InventoryMovement::TYPE_LOST_WRITEOFF     => 'Lost / Missing',
             InventoryMovement::TYPE_SUPPLIER_RETURN   => 'Supplier Return',
             InventoryMovement::TYPE_MANUAL_ADJUSTMENT => 'Manual Adjustment',
+            InventoryMovement::TYPE_TANK_SWAP_IN      => 'Tank Swap (In)',
+            InventoryMovement::TYPE_TANK_SWAP_OUT     => 'Tank Swap (Out)',
+            InventoryMovement::TYPE_TANK_SWAP_VOID    => 'Tank Swap Void Reversal',
         ];
 
         $hasActiveFilters = collect($request->only(['search', 'product_id', 'from_date', 'to_date', 'user_id', 'movement_type']))

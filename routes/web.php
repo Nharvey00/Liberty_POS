@@ -19,6 +19,7 @@ use App\Http\Controllers\OrderVoidController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\DiscountSettingController;
+use App\Http\Controllers\TankSwapController;
 
 // Public redirect
 Route::redirect('/', '/login');
@@ -48,6 +49,10 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/pos', [PosController::class, 'create'])->name('pos.create');
         Route::post('/pos/checkout', [PosController::class, 'store'])->name('pos.store');
         Route::get('/pos/{order}/receipt', [PosController::class, 'show'])->name('pos.show');
+
+        // Batch 2: Tank Swapping (Accessible by Cashier, Manager, and Owner)
+        Route::get('/tank-swaps', [TankSwapController::class, 'index'])->name('tank-swaps.index');
+        Route::post('/tank-swaps', [TankSwapController::class, 'store'])->name('tank-swaps.store');
 
         // Cashiers retained access to physically receive Utang payments
         Route::get('/credit-accounts/{account}/payments/create', [PaymentController::class, 'create'])->name('payments.create');
@@ -118,6 +123,9 @@ Route::middleware(['auth'])->group(function () {
         // Batch 1: Walk-In Promo & Discount Settings (Strictly Level 3 Admin Owner Only)
         Route::get('/settings/discounts', [DiscountSettingController::class, 'edit'])->name('settings.discounts.edit');
         Route::put('/settings/discounts', [DiscountSettingController::class, 'update'])->name('settings.discounts.update');
+
+        // Batch 2: Voidable Tank Swaps (Strictly Level 3 Admin Owner Only)
+        Route::post('/tank-swaps/{tankSwap}/void', [TankSwapController::class, 'void'])->name('tank-swaps.void');
     });
 
 });
