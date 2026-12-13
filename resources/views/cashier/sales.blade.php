@@ -14,23 +14,27 @@
                 </div>
             </form>
             <div class="text-right">
-                <div class="text-[11.5px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold">Your Sales Today</div>
+                <div class="text-[11.5px] uppercase tracking-[0.02em] text-[#5B6472] font-normal">Your Sales Today</div>
                 <div class="text-[20px] font-bold text-[#1E8E5A]">₱{{ number_format($todaySales, 2) }}</div>
             </div>
         </div>
 
         <div id="table-container">
+        <div class="mb-3 flex items-center justify-between">
+            <h2 class="font-sans text-[15px] font-bold text-[#1C2430] m-0">My Sales History</h2>
+            <span class="text-[12px] font-normal text-[#5B6472]">Showing {{ $orders->total() }} transaction(s)</span>
+        </div>
 
         <div class="overflow-x-auto -mx-6 md:mx-0">
             <table class="w-full text-left border-collapse min-w-[700px]">
                 <thead>
-                    <tr class="bg-[#F4F6F9] border-y border-[#E5E9EF]">
-                        <th class="py-3 px-4 text-[11.5px] font-semibold text-[#5B6472] uppercase tracking-[0.02em] whitespace-nowrap">Order Ref</th>
-                        <th class="py-3 px-4 text-[11.5px] font-semibold text-[#5B6472] uppercase tracking-[0.02em] whitespace-nowrap">Date / Time</th>
-                        <th class="py-3 px-4 text-[11.5px] font-semibold text-[#5B6472] uppercase tracking-[0.02em]">Customer</th>
-                        <th class="py-3 px-4 text-[11.5px] font-semibold text-[#5B6472] uppercase tracking-[0.02em]">Items</th>
-                        <th class="py-3 px-4 text-[11.5px] font-semibold text-[#5B6472] uppercase tracking-[0.02em] whitespace-nowrap">Total</th>
-                        <th class="py-3 px-4 text-[11.5px] font-semibold text-[#5B6472] uppercase tracking-[0.02em] whitespace-nowrap">Method</th>
+                    <tr class="bg-[#F8FAFC] border-y border-[#E5E9EF]">
+                        <th class="py-3 px-4 text-[11.5px] font-bold text-[#1C2430] uppercase tracking-[0.02em] whitespace-nowrap">Order Ref</th>
+                        <th class="py-3 px-4 text-[11.5px] font-bold text-[#1C2430] uppercase tracking-[0.02em] whitespace-nowrap">Date / Time</th>
+                        <th class="py-3 px-4 text-[11.5px] font-bold text-[#1C2430] uppercase tracking-[0.02em]">Customer</th>
+                        <th class="py-3 px-4 text-[11.5px] font-bold text-[#1C2430] uppercase tracking-[0.02em]">Items</th>
+                        <th class="py-3 px-4 text-[11.5px] font-bold text-[#1C2430] uppercase tracking-[0.02em] whitespace-nowrap">Total</th>
+                        <th class="py-3 px-4 text-[11.5px] font-bold text-[#1C2430] uppercase tracking-[0.02em] whitespace-nowrap">Method</th>
                     </tr>
                 </thead>
                 <tbody class="text-[#1C2430]">
@@ -47,7 +51,7 @@
                             </td>
                             <td class="py-3 px-4 border-b border-[#E5E9EF] text-[13px] whitespace-nowrap">
                                 <div class="font-bold text-[#1C2430]">{{ ($order->transaction_date ?? $order->created_at)->format('M d, Y') }}</div>
-                                <div class="text-[#5B6472] text-[11px] mt-0.5">Created: {{ $order->created_at->format('M d, Y - h:i A') }}</div>
+                                <div class="font-normal text-[#5B6472] text-[11px] mt-0.5">Created: {{ $order->created_at->format('M d, Y - h:i A') }}</div>
                             </td>
                             <td class="py-3 px-4 border-b border-[#E5E9EF] text-[13px]">
                                 @if($order->customer)

@@ -60,22 +60,25 @@
 
     {{-- Ledger Table --}}
     <div class="bg-white border border-[#E5E9EF] rounded-[16px] overflow-hidden max-w-4xl">
+        <div class="px-5 py-3.5 border-b border-[#E5E9EF] bg-[#F8FAFC]">
+            <h2 class="font-sans text-[15px] font-bold text-[#1C2430] m-0">Credit Ledger Transactions</h2>
+        </div>
         <div class="overflow-x-auto -mx-4 md:mx-0 px-4 md:px-0">
             <table class="w-full border-collapse">
                 <thead>
-                    <tr>
-                        <th class="whitespace-nowrap text-left text-[11.5px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold py-3 px-4 border-b border-[#E5E9EF]">Date</th>
-                        <th class="whitespace-nowrap text-left text-[11.5px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold py-3 px-4 border-b border-[#E5E9EF]">Type</th>
-                        <th class="whitespace-nowrap text-left text-[11.5px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold py-3 px-4 border-b border-[#E5E9EF]">Reference</th>
-                        <th class="whitespace-nowrap text-left text-[11.5px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold py-3 px-4 border-b border-[#E5E9EF]">Recorded By</th>
-                        <th class="whitespace-nowrap text-right text-[11.5px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold py-3 px-4 border-b border-[#E5E9EF]">Amount</th>
-                        <th class="whitespace-nowrap text-right text-[11.5px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold py-3 px-4 border-b border-[#E5E9EF]">Running Balance</th>
+                    <tr class="bg-[#F8FAFC]">
+                        <th class="whitespace-nowrap text-left text-[11.5px] uppercase tracking-[0.02em] text-[#1C2430] font-bold py-3 px-4 border-b border-[#E5E9EF]">Date</th>
+                        <th class="whitespace-nowrap text-left text-[11.5px] uppercase tracking-[0.02em] text-[#1C2430] font-bold py-3 px-4 border-b border-[#E5E9EF]">Type</th>
+                        <th class="whitespace-nowrap text-left text-[11.5px] uppercase tracking-[0.02em] text-[#1C2430] font-bold py-3 px-4 border-b border-[#E5E9EF]">Reference</th>
+                        <th class="whitespace-nowrap text-left text-[11.5px] uppercase tracking-[0.02em] text-[#1C2430] font-bold py-3 px-4 border-b border-[#E5E9EF]">Recorded By</th>
+                        <th class="whitespace-nowrap text-right text-[11.5px] uppercase tracking-[0.02em] text-[#1C2430] font-bold py-3 px-4 border-b border-[#E5E9EF]">Amount</th>
+                        <th class="whitespace-nowrap text-right text-[11.5px] uppercase tracking-[0.02em] text-[#1C2430] font-bold py-3 px-4 border-b border-[#E5E9EF]">Running Balance</th>
                     </tr>
                 </thead>
                 <tbody>
                     @forelse($credit_account->ledgers as $entry)
                         <tr class="hover:bg-[#F4F6F9] transition-colors">
-                            <td class="py-3 px-4 text-[13px] border-b border-[#E5E9EF] text-[#5B6472] whitespace-nowrap">
+                            <td class="py-3 px-4 text-[13px] border-b border-[#E5E9EF] font-bold text-[#1C2430] whitespace-nowrap">
                                 {{ $entry->created_at->format('M d, Y — h:i A') }}
                             </td>
                             <td class="py-3 px-4 text-[13px] border-b border-[#E5E9EF]">
@@ -140,18 +143,18 @@
         <div class="overflow-x-auto">
             <table class="w-full border-collapse">
                 <thead>
-                    <tr>
-                        <th class="whitespace-nowrap text-left text-[11px] uppercase text-[#5B6472] font-semibold py-2.5 px-4 border-b border-[#E5E9EF]">Date &amp; Time</th>
-                        <th class="whitespace-nowrap text-left text-[11px] uppercase text-[#5B6472] font-semibold py-2.5 px-4 border-b border-[#E5E9EF]">Action</th>
-                        <th class="whitespace-nowrap text-left text-[11px] uppercase text-[#5B6472] font-semibold py-2.5 px-4 border-b border-[#E5E9EF]">Actor &amp; Role</th>
-                        <th class="whitespace-nowrap text-left text-[11px] uppercase text-[#5B6472] font-semibold py-2.5 px-4 border-b border-[#E5E9EF]">Remarks / Justification</th>
-                        <th class="whitespace-nowrap text-right text-[11px] uppercase text-[#5B6472] font-semibold py-2.5 px-4 border-b border-[#E5E9EF]">Details</th>
+                    <tr class="bg-[#F8FAFC]">
+                        <th class="whitespace-nowrap text-left text-[11px] uppercase text-[#1C2430] font-bold py-2.5 px-4 border-b border-[#E5E9EF]">Date &amp; Time</th>
+                        <th class="whitespace-nowrap text-left text-[11px] uppercase text-[#1C2430] font-bold py-2.5 px-4 border-b border-[#E5E9EF]">Action</th>
+                        <th class="whitespace-nowrap text-left text-[11px] uppercase text-[#1C2430] font-bold py-2.5 px-4 border-b border-[#E5E9EF]">Actor &amp; Role</th>
+                        <th class="whitespace-nowrap text-left text-[11px] uppercase text-[#1C2430] font-bold py-2.5 px-4 border-b border-[#E5E9EF]">Remarks / Justification</th>
+                        <th class="whitespace-nowrap text-right text-[11px] uppercase text-[#1C2430] font-bold py-2.5 px-4 border-b border-[#E5E9EF]">Details</th>
                     </tr>
                 </thead>
                 <tbody>
                     @forelse($creditAuditLogs ?? [] as $log)
                         <tr>
-                            <td class="py-2.5 px-4 text-[12.5px] text-[#5B6472] border-b border-[#E5E9EF] whitespace-nowrap">{{ $log->created_at?->format('M d, Y h:i A') }}</td>
+                            <td class="py-2.5 px-4 text-[12.5px] font-bold text-[#1C2430] border-b border-[#E5E9EF] whitespace-nowrap">{{ $log->created_at?->format('M d, Y h:i A') }}</td>
                             <td class="py-2.5 px-4 text-[13px] font-semibold text-[#1C2430] border-b border-[#E5E9EF] whitespace-nowrap">{{ $log->action_label }}</td>
                             <td class="py-2.5 px-4 text-[12.5px] text-[#1C2430] border-b border-[#E5E9EF] whitespace-nowrap">
                                 <span class="font-bold">{{ $log->actor_name_snapshot ?? 'System' }}</span>

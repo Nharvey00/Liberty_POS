@@ -107,18 +107,21 @@
         {{-- Movements Table --}}
         <div id="table-container">
             <div class="bg-white border border-[#E5E9EF] rounded-[16px] overflow-hidden">
+                <div class="px-5 py-3.5 border-b border-[#E5E9EF] bg-[#F8FAFC]">
+                    <h2 class="font-sans text-[15px] font-bold text-[#1C2430] m-0">Inventory Movement Ledger</h2>
+                </div>
                 <div class="overflow-x-auto">
                     <table class="w-full text-left border-collapse">
                         <caption class="sr-only">Inventory movements, newest first</caption>
                         <thead>
                             <tr class="bg-[#F8FAFC]">
-                                <th scope="col" class="whitespace-nowrap text-left text-[11px] uppercase tracking-[0.02em] font-semibold text-[#5B6472] py-3 px-3 border-b border-[#E5E9EF]">Date &amp; Time</th>
-                                <th scope="col" class="whitespace-nowrap text-left text-[11px] uppercase tracking-[0.02em] font-semibold text-[#5B6472] py-3 px-3 border-b border-[#E5E9EF]">Reference</th>
-                                <th scope="col" class="whitespace-nowrap text-left text-[11px] uppercase tracking-[0.02em] font-semibold text-[#5B6472] py-3 px-3 border-b border-[#E5E9EF]">Product</th>
-                                <th scope="col" class="whitespace-nowrap text-left text-[11px] uppercase tracking-[0.02em] font-semibold text-[#5B6472] py-3 px-2.5 border-b border-[#E5E9EF]">Qty Change</th>
-                                <th scope="col" class="whitespace-nowrap text-left text-[11px] uppercase tracking-[0.02em] font-semibold text-[#5B6472] py-3 px-2.5 border-b border-[#E5E9EF]">Stock (Before → After)</th>
-                                <th scope="col" class="whitespace-nowrap text-left text-[11px] uppercase tracking-[0.02em] font-semibold text-[#5B6472] py-3 px-3 border-b border-[#E5E9EF]">Details / Notes</th>
-                                <th scope="col" class="whitespace-nowrap text-left text-[11px] uppercase tracking-[0.02em] font-semibold text-[#5B6472] py-3 px-3 border-b border-[#E5E9EF]">Recorded By</th>
+                                <th scope="col" class="whitespace-nowrap text-left text-[11px] uppercase tracking-[0.02em] font-bold text-[#1C2430] py-3 px-3 border-b border-[#E5E9EF]">Date &amp; Time</th>
+                                <th scope="col" class="whitespace-nowrap text-left text-[11px] uppercase tracking-[0.02em] font-bold text-[#1C2430] py-3 px-3 border-b border-[#E5E9EF]">Reference</th>
+                                <th scope="col" class="whitespace-nowrap text-left text-[11px] uppercase tracking-[0.02em] font-bold text-[#1C2430] py-3 px-3 border-b border-[#E5E9EF]">Product</th>
+                                <th scope="col" class="whitespace-nowrap text-left text-[11px] uppercase tracking-[0.02em] font-bold text-[#1C2430] py-3 px-2.5 border-b border-[#E5E9EF]">Qty Change</th>
+                                <th scope="col" class="whitespace-nowrap text-left text-[11px] uppercase tracking-[0.02em] font-bold text-[#1C2430] py-3 px-2.5 border-b border-[#E5E9EF]">Stock (Before → After)</th>
+                                <th scope="col" class="whitespace-nowrap text-left text-[11px] uppercase tracking-[0.02em] font-bold text-[#1C2430] py-3 px-3 border-b border-[#E5E9EF]">Details / Notes</th>
+                                <th scope="col" class="whitespace-nowrap text-left text-[11px] uppercase tracking-[0.02em] font-bold text-[#1C2430] py-3 px-3 border-b border-[#E5E9EF]">Recorded By</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -130,8 +133,8 @@
                                 @endphp
                                 <tr class="hover:bg-[#F8FAFC] transition-colors">
                                     <td class="py-3 px-3 border-b border-[#EEF1F5] whitespace-nowrap align-top">
-                                        <div class="text-sm font-medium text-[#1C2430]">{{ $mv->created_at?->format('M d, Y') }}</div>
-                                        <div class="text-xs text-gray-500">{{ $mv->created_at?->format('h:i A') }}</div>
+                                        <div class="text-sm font-bold text-[#1C2430]">{{ $mv->created_at?->format('M d, Y') }}</div>
+                                        <div class="text-xs font-normal text-[#5B6472]">{{ $mv->created_at?->format('h:i A') }}</div>
                                     </td>
                                     <td class="py-3 px-3 border-b border-[#EEF1F5] whitespace-nowrap align-top">
                                         <div class="text-sm font-semibold text-[#0B3B70] mb-1 truncate max-w-[140px]">

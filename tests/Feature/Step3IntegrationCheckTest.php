@@ -245,9 +245,10 @@ class Step3IntegrationCheckTest extends TestCase
 
         // 2. Verify column headers
         $this->assertStringContainsString('Invoice #', $content);
-        $this->assertStringContainsString('Subtotal (Vatable)', $content);
-        $this->assertStringContainsString('12% VAT', $content);
-        $this->assertStringContainsString('Total Amount (PHP)', $content);
+        $this->assertStringContainsString('Gross Sales (PHP)', $content);
+        $this->assertStringContainsString('Net Sales / VATable (PHP)', $content);
+        $this->assertStringContainsString('12% BIR VAT (PHP)', $content);
+        $this->assertStringContainsString('Total Payable VAT-Inc. (PHP)', $content);
 
         // 3. Verify order data row
         $this->assertStringContainsString('INV-TEST-99999', $content);

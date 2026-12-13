@@ -78,80 +78,161 @@
         </div>
 
         <div id="table-container">
-        <!-- KPIs -->
-        <div class="grid grid-cols-1 md:grid-cols-4 print:grid-cols-4 gap-6 print:gap-3 mb-8 print:mb-4">
-            <div class="bg-white border border-[#E5E9EF] rounded-[16px] p-6 print:p-2.5 print:rounded-lg print:border print:border-gray-800">
-                <p class="text-[11.5px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold">Total Sales</p>
-                <p class="font-sans text-2xl font-bold text-gray-900 mt-2 print:mt-1 print:text-lg">₱{{ number_format($totalSales, 2) }}</p>
+        <!-- 5 KPI Summary Cards -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 print:grid-cols-5 gap-4 print:gap-2 mb-6 print:mb-4">
+            <div class="bg-white border border-[#E5E9EF] rounded-[16px] p-5 print:p-2.5 print:rounded-lg print:border print:border-gray-800">
+                <p class="text-[11.5px] uppercase tracking-[0.02em] text-[#5B6472] font-normal">Gross Sales</p>
+                <p class="font-sans text-[21px] font-bold text-[#1C2430] mt-1.5 print:text-base">₱{{ number_format($totalGrossSales, 2) }}</p>
+                <p class="text-[11px] font-normal text-[#5B6472] mt-1">Before discounts</p>
             </div>
-            <div class="bg-white border border-[#E5E9EF] rounded-[16px] p-6 print:p-2.5 print:rounded-lg print:border print:border-gray-800">
-                <p class="text-[11.5px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold">Total VAT (12%)</p>
-                <p class="font-sans text-2xl font-bold text-gray-900 mt-2 print:mt-1 print:text-lg">₱{{ number_format($totalVat, 2) }}</p>
+            <div class="bg-white border border-[#E5E9EF] rounded-[16px] p-5 print:p-2.5 print:rounded-lg print:border print:border-gray-800">
+                <p class="text-[11.5px] uppercase tracking-[0.02em] text-[#5B6472] font-normal">Total Discounts</p>
+                <p class="font-sans text-[21px] font-bold text-[#B5504B] mt-1.5 print:text-base">₱{{ number_format($totalDiscounts, 2) }}</p>
+                <p class="text-[11px] font-normal text-[#5B6472] mt-1">Gasul discounts applied</p>
             </div>
-            <div class="bg-white border border-[#E5E9EF] rounded-[16px] p-6 print:p-2.5 print:rounded-lg print:border print:border-gray-800">
-                <p class="text-[11.5px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold">Total Discounts</p>
-                <p class="font-sans text-2xl font-bold text-[#B5504B] mt-2 print:mt-1 print:text-lg">₱{{ number_format($totalDiscounts, 2) }}</p>
+            <div class="bg-white border border-[#E5E9EF] rounded-[16px] p-5 print:p-2.5 print:rounded-lg print:border print:border-gray-800">
+                <p class="text-[11.5px] uppercase tracking-[0.02em] text-[#5B6472] font-normal">Net Sales (VATable)</p>
+                <p class="font-sans text-[21px] font-bold text-[#1C2430] mt-1.5 print:text-base">₱{{ number_format($totalVatableSale, 2) }}</p>
+                <p class="text-[11px] font-normal text-[#5B6472] mt-1">Excl. 12% BIR VAT</p>
             </div>
-            <div class="bg-white border border-[#E5E9EF] rounded-[16px] p-6 print:p-2.5 print:rounded-lg print:border print:border-gray-800">
-                <p class="text-[11.5px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold">Transactions</p>
-                <p class="font-sans text-2xl font-bold text-gray-900 mt-2 print:mt-1 print:text-lg">{{ $orderCount }}</p>
+            <div class="bg-white border border-[#E5E9EF] rounded-[16px] p-5 print:p-2.5 print:rounded-lg print:border print:border-gray-800">
+                <p class="text-[11.5px] uppercase tracking-[0.02em] text-[#5B6472] font-normal">12% BIR VAT (Tax)</p>
+                <p class="font-sans text-[21px] font-bold text-[#0B3B70] mt-1.5 print:text-base">₱{{ number_format($totalVat, 2) }}</p>
+                <span class="inline-block mt-1 px-2 py-0.5 rounded text-[10px] font-bold bg-[#E7EEF7] text-[#0B3B70]">12% Fixed — Non-Editable</span>
+            </div>
+            <div class="bg-white border border-[#E5E9EF] rounded-[16px] p-5 print:p-2.5 print:rounded-lg print:border print:border-gray-800">
+                <p class="text-[11.5px] uppercase tracking-[0.02em] text-[#5B6472] font-normal">Total Payable (VAT-Inc.)</p>
+                <p class="font-sans text-[21px] font-bold text-[#1E8E5A] mt-1.5 print:text-base">₱{{ number_format($totalSales, 2) }}</p>
+                <p class="text-[11px] font-normal text-[#5B6472] mt-1">{{ $orderCount }} valid transactions</p>
+            </div>
+        </div>
+
+        <!-- Read-Only BIR 12% VAT Breakdown & Sample Card -->
+        <div class="bg-white border border-[#E5E9EF] rounded-[16px] p-6 mb-6 print:p-3 print:mb-4 print:rounded-lg print:border print:border-gray-800">
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-3 mb-4 border-b border-[#E5E9EF]">
+                <div class="flex items-center gap-2">
+                    <svg class="w-4 h-4 text-[#0B3B70]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+                    <h2 class="font-sans text-[15px] font-bold text-[#1C2430] m-0">BIR 12% VAT Breakdown (System Locked — Cannot Be Altered)</h2>
+                </div>
+                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#E7EEF7] text-[#0B3B70]">Statutory {{ $birVatSample['rate_percent'] }}% VAT</span>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-5 print:grid-cols-2">
+                <div class="p-4 rounded-xl bg-[#F8FAFC] border border-[#E5E9EF] space-y-1.5 text-[12.5px]">
+                    <div class="font-bold text-[#1C2430] mb-1">12% BIR Tax Sample Computation</div>
+                    <div class="flex justify-between">
+                        <span class="font-normal text-[#5B6472]">Sample VAT-Inclusive Amount:</span>
+                        <span class="font-bold text-[#1C2430]">₱{{ number_format($birVatSample['sample_total'], 2) }}</span>
+                    </div>
+                    <div class="flex justify-between">
+                        <span class="font-normal text-[#5B6472]">Net Sales (VATable) = Total ÷ 1.12:</span>
+                        <span class="font-bold text-[#1C2430]">₱{{ number_format($birVatSample['sample_net_sales'], 2) }}</span>
+                    </div>
+                    <div class="flex justify-between">
+                        <span class="font-normal text-[#5B6472]">12% BIR VAT (Tax) = Total − Net Sales:</span>
+                        <span class="font-bold text-[#0B3B70]">₱{{ number_format($birVatSample['sample_vat'], 2) }}</span>
+                    </div>
+                </div>
+
+                <div class="p-4 rounded-xl bg-[#F8FAFC] border border-[#E5E9EF] space-y-1.5 text-[12.5px]">
+                    <div class="font-bold text-[#1C2430] mb-1">Filtered Period Tax Summary ({{ \Carbon\Carbon::parse($fromDate)->format('M d, Y') }} – {{ \Carbon\Carbon::parse($toDate)->format('M d, Y') }})</div>
+                    <div class="flex justify-between">
+                        <span class="font-normal text-[#5B6472]">Gross Sales:</span>
+                        <span class="font-bold text-[#1C2430]">₱{{ number_format($totalGrossSales, 2) }}</span>
+                    </div>
+                    <div class="flex justify-between">
+                        <span class="font-normal text-[#5B6472]">Less: Discounts:</span>
+                        <span class="font-bold text-[#B5504B]">−₱{{ number_format($totalDiscounts, 2) }}</span>
+                    </div>
+                    <div class="flex justify-between">
+                        <span class="font-normal text-[#5B6472]">Total VAT-Inclusive Sales:</span>
+                        <span class="font-bold text-[#1E8E5A]">₱{{ number_format($totalSales, 2) }}</span>
+                    </div>
+                    <div class="flex justify-between border-t border-dashed border-[#E5E9EF] pt-1">
+                        <span class="font-normal text-[#5B6472]">Net Sales (VATable):</span>
+                        <span class="font-bold text-[#1C2430]">₱{{ number_format($totalVatableSale, 2) }}</span>
+                    </div>
+                    <div class="flex justify-between">
+                        <span class="font-normal text-[#5B6472]">12% BIR VAT (Tax):</span>
+                        <span class="font-bold text-[#0B3B70]">₱{{ number_format($totalVat, 2) }}</span>
+                    </div>
+                </div>
             </div>
         </div>
 
         <!-- Table -->
         <div class="bg-white border border-[#E5E9EF] rounded-[16px] overflow-hidden print:border-none print:overflow-visible">
+            <div class="px-6 py-4 border-b border-[#E5E9EF] bg-[#F8FAFC] flex items-center justify-between">
+                <h2 class="font-sans text-[15px] font-bold text-[#1C2430] m-0">Sales Transactions Breakdown</h2>
+                <span class="text-[12px] font-normal text-[#5B6472]">{{ $orderCount }} valid transaction(s)</span>
+            </div>
             <div class="overflow-x-auto print:overflow-visible">
-                <table class="w-full text-left print:text-[11px] print:border print:border-gray-800">
-                    <thead class="bg-gray-50 border-b border-[#E5E9EF] print:border-b print:border-gray-800">
+                <table class="w-full text-left print:text-[10.5px] print:border print:border-gray-800">
+                    <thead class="bg-[#F8FAFC] border-b border-[#E5E9EF] print:border-b print:border-gray-800">
                         <tr class="print:border-b print:border-gray-400">
-                            <th class="px-6 py-4 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[11.5px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold">Date</th>
-                            <th class="px-6 py-4 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[11.5px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold">Invoice #</th>
-                            <th class="px-6 py-4 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[11.5px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold">Customer</th>
-                            <th class="px-6 py-4 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[11.5px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold">Cashier</th>
-                            <th class="px-6 py-4 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[11.5px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold">Method</th>
-                            <th class="px-6 py-4 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[11.5px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold text-right">Subtotal</th>
-                            <th class="px-6 py-4 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[11.5px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold text-right">VAT</th>
-                            <th class="px-6 py-4 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[11.5px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold text-right">Discount</th>
-                            <th class="px-6 py-4 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[11.5px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold text-right">Total</th>
+                            <th class="px-4 py-3.5 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[11.5px] uppercase tracking-[0.02em] text-[#1C2430] font-bold">Date</th>
+                            <th class="px-4 py-3.5 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[11.5px] uppercase tracking-[0.02em] text-[#1C2430] font-bold">Invoice #</th>
+                            <th class="px-4 py-3.5 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[11.5px] uppercase tracking-[0.02em] text-[#1C2430] font-bold">Customer</th>
+                            <th class="px-4 py-3.5 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[11.5px] uppercase tracking-[0.02em] text-[#1C2430] font-bold">Cashier</th>
+                            <th class="px-4 py-3.5 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[11.5px] uppercase tracking-[0.02em] text-[#1C2430] font-bold">Method</th>
+                            <th class="px-4 py-3.5 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[11.5px] uppercase tracking-[0.02em] text-[#1C2430] font-bold text-right">Gross Sales</th>
+                            <th class="px-4 py-3.5 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[11.5px] uppercase tracking-[0.02em] text-[#1C2430] font-bold text-right">Discount</th>
+                            <th class="px-4 py-3.5 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[11.5px] uppercase tracking-[0.02em] text-[#1C2430] font-bold text-right">Net Sales (VATable)</th>
+                            <th class="px-4 py-3.5 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[11.5px] uppercase tracking-[0.02em] text-[#1C2430] font-bold text-right">12% Tax (VAT)</th>
+                            <th class="px-4 py-3.5 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[11.5px] uppercase tracking-[0.02em] text-[#1C2430] font-bold text-right">Total (VAT-Inc.)</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-[#E5E9EF]">
                         @forelse($orders as $order)
                             @php
-                                $vatable = $order->total_amount / 1.12;
-                                $vat = $order->total_amount - $vatable;
+                                $rowTotal = round((float) $order->total_amount, 2);
+                                $rowDiscount = round((float) ($order->discount_amount ?? 0), 2);
+                                $rowGross = round($rowTotal + $rowDiscount, 2);
+                                $rowNetVatable = round($rowTotal / \App\Http\Controllers\ReportController::BIR_VAT_DIVISOR, 2);
+                                $rowVat = round($rowTotal - $rowNetVatable, 2);
                             @endphp
                             <tr class="hover:bg-gray-50 transition-colors {{ $order->isVoided() ? 'bg-[#FFF8F8] opacity-75' : '' }} print:border-b print:border-gray-400">
-                                <td class="px-6 py-4 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[13px] text-gray-900 whitespace-nowrap">
-                                    <div class="font-bold">{{ ($order->transaction_date ?? $order->created_at)->format('M d, Y') }}</div>
-                                    <div class="text-[11px] text-[#5B6472] print:hidden">Created: {{ $order->created_at->format('M d, Y h:i A') }}</div>
+                                <td class="px-4 py-3.5 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[13px] whitespace-nowrap">
+                                    <div class="font-bold text-[#1C2430]">{{ ($order->transaction_date ?? $order->created_at)->format('M d, Y') }}</div>
+                                    <div class="text-[11px] font-normal text-[#5B6472] print:hidden">Created: {{ $order->created_at->format('M d, Y h:i A') }}</div>
                                 </td>
-                                <td class="px-6 py-4 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[13px] text-gray-900">
-                                    {{ $order->invoice_number }}
+                                <td class="px-4 py-3.5 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[13px] text-[#1C2430] whitespace-nowrap">
+                                    <span class="font-semibold">{{ $order->invoice_number }}</span>
                                     @if($order->isVoided())
                                         <span class="ml-1.5 text-[11px] font-bold text-[#B5504B]">(VOIDED)</span>
                                     @endif
                                 </td>
-                                <td class="px-6 py-4 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[13px] text-gray-900">
+                                <td class="px-4 py-3.5 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[13px] text-[#1C2430]">
                                     {{ $order->customer ? $order->customer->first_name . ' ' . $order->customer->last_name : 'Walk-in' }}
                                 </td>
-                                <td class="px-6 py-4 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[13px] text-gray-900">{{ $order->user ? $order->user->name : '-' }}</td>
-                                <td class="px-6 py-4 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[13px]">
+                                <td class="px-4 py-3.5 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[13px] font-normal text-[#5B6472]">{{ $order->user ? $order->user->name : '-' }}</td>
+                                <td class="px-4 py-3.5 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[13px] whitespace-nowrap">
                                     <span class="text-[12.5px] font-semibold {{ strtolower($order->payment_method) === 'cash' ? 'text-[#1E8E5A]' : 'text-[#B4700A]' }}">
                                         {{ ucfirst($order->payment_method) }}
                                     </span>
                                 </td>
-                                <td class="px-6 py-4 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[13px] text-right {{ $order->isVoided() ? 'line-through text-gray-400' : 'text-gray-900' }}">₱{{ number_format($vatable, 2) }}</td>
-                                <td class="px-6 py-4 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[13px] text-right {{ $order->isVoided() ? 'line-through text-gray-400' : 'text-gray-900' }}">₱{{ number_format($vat, 2) }}</td>
-                                <td class="px-6 py-4 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[13px] text-right {{ $order->isVoided() ? 'line-through text-gray-400' : 'text-[#B5504B]' }}">₱{{ number_format($order->discount_amount, 2) }}</td>
-                                <td class="px-6 py-4 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[13px] font-bold text-right {{ $order->isVoided() ? 'line-through text-gray-400' : 'text-gray-900' }}">₱{{ number_format($order->total_amount, 2) }}</td>
+                                <td class="px-4 py-3.5 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[13px] text-right whitespace-nowrap {{ $order->isVoided() ? 'line-through text-gray-400' : 'text-[#1C2430]' }}">₱{{ number_format($rowGross, 2) }}</td>
+                                <td class="px-4 py-3.5 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[13px] text-right whitespace-nowrap {{ $order->isVoided() ? 'line-through text-gray-400' : 'text-[#B5504B]' }}">₱{{ number_format($rowDiscount, 2) }}</td>
+                                <td class="px-4 py-3.5 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[13px] text-right whitespace-nowrap {{ $order->isVoided() ? 'line-through text-gray-400' : 'text-[#1C2430]' }}">₱{{ number_format($rowNetVatable, 2) }}</td>
+                                <td class="px-4 py-3.5 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[13px] text-right whitespace-nowrap {{ $order->isVoided() ? 'line-through text-gray-400' : 'text-[#0B3B70]' }}">₱{{ number_format($rowVat, 2) }}</td>
+                                <td class="px-4 py-3.5 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[13px] font-bold text-right whitespace-nowrap {{ $order->isVoided() ? 'line-through text-gray-400' : 'text-[#1C2430]' }}">₱{{ number_format($rowTotal, 2) }}</td>
                             </tr>
                         @empty
                             <tr class="print:border-b print:border-gray-400">
-                                <td colspan="9" class="px-6 py-8 print:px-2 print:py-3 print:border-b print:border-gray-400 text-center text-[13px] text-gray-500">No sales records found.</td>
+                                <td colspan="10" class="px-6 py-8 print:px-2 print:py-3 print:border-b print:border-gray-400 text-center text-[13px] font-normal text-[#5B6472]">No sales records found.</td>
                             </tr>
                         @endforelse
                     </tbody>
+                    <tfoot>
+                        <tr class="bg-[#F8FAFC] border-t-2 border-[#E5E9EF] print:border-t print:border-black">
+                            <td colspan="5" class="px-4 py-3.5 print:px-2 print:py-1.5 text-[12.5px] font-bold text-[#1C2430] text-right uppercase tracking-wider">Valid Period Totals</td>
+                            <td class="px-4 py-3.5 print:px-2 print:py-1.5 text-[13px] font-bold text-[#1C2430] text-right whitespace-nowrap">₱{{ number_format($totalGrossSales, 2) }}</td>
+                            <td class="px-4 py-3.5 print:px-2 print:py-1.5 text-[13px] font-bold text-[#B5504B] text-right whitespace-nowrap">₱{{ number_format($totalDiscounts, 2) }}</td>
+                            <td class="px-4 py-3.5 print:px-2 print:py-1.5 text-[13px] font-bold text-[#1C2430] text-right whitespace-nowrap">₱{{ number_format($totalVatableSale, 2) }}</td>
+                            <td class="px-4 py-3.5 print:px-2 print:py-1.5 text-[13px] font-bold text-[#0B3B70] text-right whitespace-nowrap">₱{{ number_format($totalVat, 2) }}</td>
+                            <td class="px-4 py-3.5 print:px-2 print:py-1.5 text-[13px] font-bold text-[#1E8E5A] text-right whitespace-nowrap">₱{{ number_format($totalSales, 2) }}</td>
+                        </tr>
+                    </tfoot>
                 </table>
             </div>
             <div class="mt-4 px-4 py-3 bg-white border-t border-gray-200 sm:px-6 print:hidden overflow-x-auto">

@@ -99,15 +99,18 @@
         {{-- Activity Table --}}
         <div id="table-container">
             <div class="bg-white border border-[#E5E9EF] rounded-[16px] overflow-hidden">
+                <div class="px-5 py-3.5 border-b border-[#E5E9EF] bg-[#F8FAFC]">
+                    <h2 class="font-sans text-[15px] font-bold text-[#1C2430] m-0">Audit Trail Activity Log</h2>
+                </div>
                 <div class="overflow-x-auto">
                     <table class="w-full border-collapse">
                         <caption class="sr-only">Audit trail activity, newest first</caption>
                         <thead>
                             <tr class="bg-[#F8FAFC]">
-                                <th scope="col" class="whitespace-nowrap text-left text-[12px] font-semibold text-[#5B6472] py-3 px-5 border-b border-[#E5E9EF]">Date &amp; Time</th>
-                                <th scope="col" class="text-left text-[12px] font-semibold text-[#5B6472] py-3 px-5 border-b border-[#E5E9EF]">Activity</th>
-                                <th scope="col" class="whitespace-nowrap text-left text-[12px] font-semibold text-[#5B6472] py-3 px-5 border-b border-[#E5E9EF]">Performed By</th>
-                                <th scope="col" class="whitespace-nowrap text-left text-[12px] font-semibold text-[#5B6472] py-3 px-5 border-b border-[#E5E9EF]">Reference &amp; Status</th>
+                                <th scope="col" class="whitespace-nowrap text-left text-[12px] font-bold text-[#1C2430] py-3 px-5 border-b border-[#E5E9EF]">Date &amp; Time</th>
+                                <th scope="col" class="text-left text-[12px] font-bold text-[#1C2430] py-3 px-5 border-b border-[#E5E9EF]">Activity</th>
+                                <th scope="col" class="whitespace-nowrap text-left text-[12px] font-bold text-[#1C2430] py-3 px-5 border-b border-[#E5E9EF]">Performed By</th>
+                                <th scope="col" class="whitespace-nowrap text-left text-[12px] font-bold text-[#1C2430] py-3 px-5 border-b border-[#E5E9EF]">Reference &amp; Status</th>
                                 <th scope="col" class="border-b border-[#E5E9EF] py-3 px-5"><span class="sr-only">Actions</span></th>
                             </tr>
                         </thead>
@@ -115,8 +118,8 @@
                             @forelse($auditLogs as $log)
                                 <tr class="hover:bg-[#F8FAFC] transition-colors">
                                     <td class="py-3.5 px-5 border-b border-[#EEF1F5] whitespace-nowrap align-top">
-                                        <div class="text-[13px] font-semibold text-[#1C2430]">{{ $log->created_at?->format('M d, Y') }}</div>
-                                        <div class="text-[12px] text-[#5B6472]">{{ $log->created_at?->format('h:i A') }}</div>
+                                        <div class="text-[13px] font-bold text-[#1C2430]">{{ $log->created_at?->format('M d, Y') }}</div>
+                                        <div class="text-[12px] font-normal text-[#5B6472]">{{ $log->created_at?->format('h:i A') }}</div>
                                     </td>
                                     <td class="py-3.5 px-5 border-b border-[#EEF1F5] align-top">
                                         <div class="text-[13.5px] font-semibold text-[#1C2430]">{{ $log->action_label }}</div>

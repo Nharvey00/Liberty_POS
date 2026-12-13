@@ -56,19 +56,23 @@
     <!-- Data Table Card -->
     <div id="table-container">
     <div class="bg-white border border-[#E5E9EF] rounded-[16px] overflow-hidden">
+        <div class="px-5 py-3.5 border-b border-[#E5E9EF] bg-[#F8FAFC] flex items-center justify-between">
+            <h2 class="font-sans text-[15px] font-bold text-[#1C2430] m-0">Stock In History</h2>
+            <span class="text-[12px] font-normal text-[#5B6472]">Showing {{ $stockIns->total() }} record(s)</span>
+        </div>
         <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse">
                 <thead>
-                    <tr>
-                        <th class="text-left text-[11px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold py-3 px-3 border-b border-[#E5E9EF] whitespace-nowrap">Date Received</th>
-                        <th class="text-left text-[11px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold py-3 px-3 border-b border-[#E5E9EF] whitespace-nowrap">Reference / PO</th>
-                        <th class="text-left text-[11px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold py-3 px-3 border-b border-[#E5E9EF] whitespace-nowrap">Product</th>
-                        <th class="text-left text-[11px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold py-3 px-2.5 border-b border-[#E5E9EF] whitespace-nowrap">Qty Change</th>
-                        <th class="text-left text-[11px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold py-3 px-2.5 border-b border-[#E5E9EF] whitespace-nowrap">Stock (Before → After)</th>
-                        <th class="text-left text-[11px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold py-3 px-3 border-b border-[#E5E9EF] whitespace-nowrap">Details / Remarks</th>
-                        <th class="text-left text-[11px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold py-3 px-3 border-b border-[#E5E9EF] whitespace-nowrap">Recorded By</th>
+                    <tr class="bg-[#F8FAFC]">
+                        <th class="text-left text-[11px] uppercase tracking-[0.02em] text-[#1C2430] font-bold py-3 px-3 border-b border-[#E5E9EF] whitespace-nowrap">Date Received</th>
+                        <th class="text-left text-[11px] uppercase tracking-[0.02em] text-[#1C2430] font-bold py-3 px-3 border-b border-[#E5E9EF] whitespace-nowrap">Reference / PO</th>
+                        <th class="text-left text-[11px] uppercase tracking-[0.02em] text-[#1C2430] font-bold py-3 px-3 border-b border-[#E5E9EF] whitespace-nowrap">Product</th>
+                        <th class="text-left text-[11px] uppercase tracking-[0.02em] text-[#1C2430] font-bold py-3 px-2.5 border-b border-[#E5E9EF] whitespace-nowrap">Qty Change</th>
+                        <th class="text-left text-[11px] uppercase tracking-[0.02em] text-[#1C2430] font-bold py-3 px-2.5 border-b border-[#E5E9EF] whitespace-nowrap">Stock (Before → After)</th>
+                        <th class="text-left text-[11px] uppercase tracking-[0.02em] text-[#1C2430] font-bold py-3 px-3 border-b border-[#E5E9EF] whitespace-nowrap">Details / Remarks</th>
+                        <th class="text-left text-[11px] uppercase tracking-[0.02em] text-[#1C2430] font-bold py-3 px-3 border-b border-[#E5E9EF] whitespace-nowrap">Recorded By</th>
                         @if(Auth::user()?->isOwner())
-                            <th class="text-right text-[11px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold py-3 px-3 border-b border-[#E5E9EF] whitespace-nowrap">Actions</th>
+                            <th class="text-right text-[11px] uppercase tracking-[0.02em] text-[#1C2430] font-bold py-3 px-3 border-b border-[#E5E9EF] whitespace-nowrap">Actions</th>
                         @endif
                     </tr>
                 </thead>
@@ -79,8 +83,8 @@
                         @endphp
                         <tr class="hover:bg-[#F4F6F9] transition-colors {{ $stockIn->is_voided ? 'bg-red-50/40 opacity-75' : '' }}">
                             <td class="py-3 px-3 border-b border-[#E5E9EF] whitespace-nowrap">
-                                <div class="text-sm font-medium text-[#1C2430]">{{ $stockIn->created_at->format('M d, Y') }}</div>
-                                <div class="text-xs text-gray-500">{{ $stockIn->created_at->format('h:i A') }}</div>
+                                <div class="text-sm font-bold text-[#1C2430]">{{ $stockIn->created_at->format('M d, Y') }}</div>
+                                <div class="text-xs font-normal text-[#5B6472]">{{ $stockIn->created_at->format('h:i A') }}</div>
                             </td>
                             <td class="py-3 px-3 border-b border-[#E5E9EF] whitespace-nowrap">
                                 @if($stockIn->tankLoanReturn)

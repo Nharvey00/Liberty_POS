@@ -118,15 +118,19 @@
     </div>
 
     <div class="bg-white border border-[#E5E9EF] rounded-[16px] overflow-hidden">
+        <div class="px-5 py-3.5 border-b border-[#E5E9EF] bg-[#F8FAFC] flex items-center justify-between">
+            <h2 class="font-sans text-[15px] font-bold text-[#1C2430] m-0">Statements of Account</h2>
+            <span class="text-[12px] font-normal text-[#5B6472]">Showing {{ $statements->total() }} statement(s)</span>
+        </div>
         <div class="overflow-x-auto -mx-4 md:mx-0 px-4 md:px-0">
             <table class="w-full border-collapse">
                 <thead>
-                    <tr>
-                        <th class="text-left text-[11.5px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold py-3 px-4 border-b border-[#E5E9EF] whitespace-nowrap">SOA #</th>
-                        <th class="text-left text-[11.5px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold py-3 px-4 border-b border-[#E5E9EF] whitespace-nowrap">Customer</th>
-                        <th class="text-left text-[11.5px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold py-3 px-4 border-b border-[#E5E9EF] whitespace-nowrap">Billing Period</th>
-                        <th class="text-right text-[11.5px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold py-3 px-4 border-b border-[#E5E9EF] whitespace-nowrap">Total Due</th>
-                        <th class="text-left text-[11.5px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold py-3 px-4 border-b border-[#E5E9EF] whitespace-nowrap">Status</th>
+                    <tr class="bg-[#F8FAFC]">
+                        <th class="text-left text-[11.5px] uppercase tracking-[0.02em] text-[#1C2430] font-bold py-3 px-4 border-b border-[#E5E9EF] whitespace-nowrap">SOA #</th>
+                        <th class="text-left text-[11.5px] uppercase tracking-[0.02em] text-[#1C2430] font-bold py-3 px-4 border-b border-[#E5E9EF] whitespace-nowrap">Customer</th>
+                        <th class="text-left text-[11.5px] uppercase tracking-[0.02em] text-[#1C2430] font-bold py-3 px-4 border-b border-[#E5E9EF] whitespace-nowrap">Billing Period</th>
+                        <th class="text-right text-[11.5px] uppercase tracking-[0.02em] text-[#1C2430] font-bold py-3 px-4 border-b border-[#E5E9EF] whitespace-nowrap">Total Due</th>
+                        <th class="text-left text-[11.5px] uppercase tracking-[0.02em] text-[#1C2430] font-bold py-3 px-4 border-b border-[#E5E9EF] whitespace-nowrap">Status</th>
                         <th class="border-b border-[#E5E9EF]"></th>
                     </tr>
                 </thead>
@@ -135,7 +139,7 @@
                         <tr class="hover:bg-[#F4F6F9] transition-colors">
                             <td class="py-3 px-4 text-[13px] border-b border-[#E5E9EF] font-semibold text-[#1C2430]">#{{ $soa->id }}</td>
                             <td class="py-3 px-4 text-[13px] border-b border-[#E5E9EF] text-[#1C2430]">{{ $soa->creditAccount->customer->name }}</td>
-                            <td class="py-3 px-4 text-[13px] border-b border-[#E5E9EF] text-[#5B6472]">
+                            <td class="py-3 px-4 text-[13px] border-b border-[#E5E9EF] font-bold text-[#1C2430] whitespace-nowrap">
                                 {{ \Carbon\Carbon::parse($soa->billing_period_start)->format('M d') }} — {{ \Carbon\Carbon::parse($soa->billing_period_end)->format('M d, Y') }}
                             </td>
                             <td class="py-3 px-4 text-[13px] border-b border-[#E5E9EF] text-right font-bold {{ $soa->total_due > 0 ? 'text-[#B5504B]' : 'text-[#1E8E5A]' }}">

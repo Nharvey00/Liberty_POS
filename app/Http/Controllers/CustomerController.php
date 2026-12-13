@@ -243,6 +243,15 @@ class CustomerController extends Controller
 
         $auditOrders = $auditQuery->get();
 
+        $customerStatements = $customer->creditAccount
+            ? $customer->creditAccount->statements()->orderByDesc('billing_period_end')->orderByDesc('id')->get()
+            : collect();
+        $creditRemainingBalance = $customer->creditAccount
+            ? (float) $customer->creditAccount->remaining_balance
+            : 0.0;
+        $soaFromDate = Carbon::now()->startOfMonth()->toDateString();
+        $soaToDate = Carbon::now()->toDateString();
+
         return view('customers.show', compact(
             'customer',
             'dailyVolumes',
@@ -252,7 +261,93 @@ class CustomerController extends Controller
             'lifetimeSummary',
             'auditOrders',
             'auditMonth',
-            'auditPaymentMethod'
+            'auditPaymentMethod',
+            'customerStatements',
+            'creditRemainingBalance',
+            'soaFromDate',
+            'soaToDate'
+        ));
+    }
+
+    /**
+     * Display a printable period Statement of Account (SOA) for any customer (Cash & Credit).
+     */
+    public function statement(Customer $customer, Request $request)
+    {
+        $fromInput = $request->input('from_date');
+        $toInput = $request->input('to_date');
+
+        $rules = [
+            'from_date' => ['nullable', 'date'],
+            'to_date'   => (filled($fromInput) && strtotime((string) $fromInput) !== false)
+                ? ['nullable', 'date', 'after_or_equal:from_date']
+                : ['nullable', 'date'],
+        ];
+
+        $validator = Validator::make([
+            'from_date' => $fromInput,
+            'to_date'   => $toInput,
+        ], $rules, [
+            'from_date.date'         => 'From Date must be a valid date.',
+            'to_date.date'           => 'To Date must be a valid date.',
+            'to_date.after_or_equal' => 'To Date must be on or after From Date.',
+        ]);
+
+        if ($validator->fails()) {
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'message' => $validator->errors()->first(),
+                    'errors'  => $validator->errors(),
+                ], 422);
+            }
+
+            return redirect()
+                ->route('customers.show', $customer)
+                ->withErrors($validator);
+        }
+
+        $fromDate = filled($fromInput)
+            ? Carbon::parse($fromInput)->toDateString()
+            : Carbon::now()->startOfMonth()->toDateString();
+        $toDate = filled($toInput)
+            ? Carbon::parse($toInput)->toDateString()
+            : Carbon::now()->toDateString();
+
+        $customer->load('creditAccount');
+
+        $orders = Order::valid()
+            ->where('customer_id', $customer->id)
+            ->whereTransactionDateBetween($fromDate, $toDate)
+            ->with([
+                'items.product' => fn ($q) => $q->withTrashed(),
+                'user'          => fn ($q) => $q->withTrashed(),
+            ])
+            ->orderByRaw(Order::effectiveDateSql('orders') . ' ASC')
+            ->orderBy('id', 'asc')
+            ->get();
+
+        $totalPayable = round((float) $orders->sum('total_amount'), 2);
+        $totalDiscounts = round((float) $orders->sum('discount_amount'), 2);
+        $grossSales = round($totalPayable + $totalDiscounts, 2);
+        $netVatableSales = round($totalPayable / ReportController::BIR_VAT_DIVISOR, 2);
+        $vatAmount = round($totalPayable - $netVatableSales, 2);
+        $cashPaidTotal = round((float) $orders->filter(fn ($o) => strcasecmp((string) $o->payment_method, 'Cash') === 0)->sum('total_amount'), 2);
+        $creditChargedTotal = round((float) $orders->filter(fn ($o) => strcasecmp((string) $o->payment_method, 'Credit') === 0)->sum('total_amount'), 2);
+        $creditRemainingBalance = $customer->creditAccount ? (float) $customer->creditAccount->remaining_balance : 0.0;
+
+        return view('customers.statement', compact(
+            'customer',
+            'orders',
+            'fromDate',
+            'toDate',
+            'grossSales',
+            'totalDiscounts',
+            'totalPayable',
+            'netVatableSales',
+            'vatAmount',
+            'cashPaidTotal',
+            'creditChargedTotal',
+            'creditRemainingBalance'
         ));
     }
 

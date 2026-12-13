@@ -72,6 +72,7 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/orders/{order}/void', [OrderVoidController::class, 'store'])->name('orders.void.store');
 
         // Operational Resources
+        Route::get('/customers/{customer}/soa', [CustomerController::class, 'statement'])->name('customers.soa');
         Route::resources([
             'customers' => CustomerController::class,
             'credit-accounts' => CreditAccountController::class,
