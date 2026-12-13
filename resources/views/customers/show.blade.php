@@ -81,6 +81,41 @@
         </div>
     </div>
 
+    <!-- Per-Product Gasul Discounts Card -->
+    @if($customer->productDiscounts->isNotEmpty() || ($customer->default_discount_type && $customer->default_discount_type !== 'none'))
+        <div class="bg-white border border-[#E5E9EF] rounded-[16px] p-5 mb-6">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <div>
+                    <h3 class="font-sans text-[14.5px] font-bold text-[#1C2430]">Configured Client Discounts (Gasul Products Only)</h3>
+                    <div class="text-[11.5px] text-[#5B6472]">Automatically locked at POS checkout; non-Gasul brands and accessories receive ₱0.00 discount.</div>
+                </div>
+                @if($customer->default_discount_type && $customer->default_discount_type !== 'none')
+                    <span class="px-3 py-1 rounded-full text-[11.5px] font-bold bg-[#E7EEF7] text-[#0B3B70]">
+                        Fallback Default: {{ ucfirst($customer->default_discount_type) }}
+                        ({{ in_array($customer->default_discount_type, ['senior', 'pwd']) ? number_format($customer->default_discount_percentage ?? 20, 2) . '%' : '₱' . number_format($customer->default_discount_percentage ?? 0, 2) . '/unit' }})
+                    </span>
+                @endif
+            </div>
+            @if($customer->productDiscounts->isNotEmpty())
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    @foreach($customer->productDiscounts as $pd)
+                        <div class="p-3 rounded-xl border border-[#E5E9EF] bg-[#F4F6F9] flex items-center justify-between gap-2">
+                            <div>
+                                <div class="text-[13px] font-bold text-[#1C2430]">{{ $pd->product?->name ?? 'Gasul Product #' . $pd->product_id }}</div>
+                                @if($pd->discount_type)
+                                    <div class="text-[11px] text-[#5B6472]">{{ ucfirst($pd->discount_type) }}</div>
+                                @endif
+                            </div>
+                            <span class="px-2.5 py-1 rounded-lg bg-white border border-[#E5E9EF] text-[12px] font-bold text-[#1E8E5A] shrink-0">
+                                {{ $pd->discount_mode === 'percentage' ? number_format((float) $pd->discount_value, 2) . '%' : '₱' . number_format((float) $pd->discount_value, 2) . '/unit' }}
+                            </span>
+                        </div>
+                    @endforeach
+                </div>
+            @endif
+        </div>
+    @endif
+
     <!-- DIGITAL LOGSHEET: Monthly Volume Matrix -->
     <div class="bg-white border border-[#E5E9EF] rounded-[16px] overflow-hidden mb-6 shadow-sm">
         <div class="px-5 py-4 border-b border-[#E5E9EF] flex justify-between items-center bg-[#F4F6F9]">
@@ -247,7 +282,10 @@
                             <td class="py-3 px-4 text-[13px] border-b border-[#E5E9EF] font-bold {{ $isVoided ? 'line-through text-gray-500' : 'text-[#1C2430]' }}">
                                 {{ $order->invoice_number ?? ('OR-' . str_pad($order->id, 6, '0', STR_PAD_LEFT)) }}
                             </td>
-                            <td class="py-3 px-4 text-[13px] border-b border-[#E5E9EF] whitespace-nowrap">{{ $order->created_at->format('M d, Y - h:i A') }}</td>
+                            <td class="py-3 px-4 text-[13px] border-b border-[#E5E9EF] whitespace-nowrap">
+                                <div class="font-bold text-[#1C2430]">{{ ($order->transaction_date ?? $order->created_at)->format('M d, Y') }}</div>
+                                <div class="text-[11px] text-[#5B6472] mt-0.5">Created: {{ $order->created_at->format('M d, Y - h:i A') }}</div>
+                            </td>
                             <td class="py-3 px-4 text-[12.5px] border-b border-[#E5E9EF]">
                                 @forelse($order->items ?? [] as $item)
                                     <div class="flex items-center gap-1.5 {{ $isVoided ? 'line-through text-gray-500' : 'text-[#1C2430]' }}">

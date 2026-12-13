@@ -252,35 +252,31 @@ class DeletionAndPosRedesignAuditTest extends TestCase
         $response->assertSee('Subtotal');
         $response->assertSee('Remove Item');
 
-        // Verify Task 3 Discount workflow elements
+        // Verify Task 3 Discount workflow & Batch 1 category/date elements
         $response->assertSee('Discount Type');
         $response->assertSee('<option value="none">None</option>', false);
-        $response->assertSee('<option value="senior">Senior</option>', false);
-        $response->assertSee('<option value="regular">Regular</option>', false);
-        $response->assertSee('Discount Amount');
+        $response->assertSee('<option value="senior">Senior Citizen</option>', false);
+        $response->assertSee('<option value="pwd">PWD</option>', false);
+        $response->assertSee('LPG Tanks');
+        $response->assertSee('Accessories');
+        $response->assertSee('Date Bought');
     }
 
     public function test_pos_checkout_accepts_manual_discounts()
     {
         $product = Product::create([
-            'name' => '11kg Cooking Gas',
+            'name' => 'Gasul 11kg Cooking Gas',
             'price' => 1000.00,
             'stock_quantity' => 10,
             'standard_capacity_kg' => 11,
         ]);
 
-        $customer = Customer::create([
-            'first_name' => 'Juan',
-            'last_name' => 'Luna',
-            'customer_type' => 'Retail',
-        ]);
-
-        // Manual discount checkout: 100 discount on 1000 = 900 total
+        // Walk-in Senior Citizen checkout: 20% statutory discount on Gasul (200.00) = 800.00 total
         $resSenior = $this->actingAs($this->cashier)->post(route('pos.store'), [
-            'customer_id' => $customer->id,
+            'customer_id' => null,
             'payment_method' => 'Cash',
             'discount_type' => 'senior',
-            'discount_amount' => 100.00,
+            'discount_amount' => 200.00,
             'discount_reference_name' => 'Juan Luna',
             'discount_reference_id' => 'SNR-12345',
             'items' => [
@@ -294,11 +290,11 @@ class DeletionAndPosRedesignAuditTest extends TestCase
 
         $resSenior->assertSessionHasNoErrors();
         $order = Order::latest('id')->first();
-        $this->assertEquals(100.00, $order->discount_amount);
+        $this->assertEquals(200.00, $order->discount_amount);
         $this->assertEquals('senior', $order->discount_type);
         $this->assertEquals('Juan Luna', $order->discount_reference_name);
         $this->assertEquals('SNR-12345', $order->discount_reference_id);
-        $this->assertEquals(900.00, $order->total_amount);
+        $this->assertEquals(800.00, $order->total_amount);
     }
 
     public function test_pos_checkout_fails_if_discount_exceeds_subtotal()

@@ -18,6 +18,8 @@ class OrderItem extends Model
         'residual_kg',
         'actual_consumed_kg',
         'subtotal',
+        'discount_amount',
+        'discount_label',
     ];
 
     /**
@@ -31,6 +33,7 @@ class OrderItem extends Model
         'residual_kg'        => 'decimal:2',
         'actual_consumed_kg' => 'decimal:2',
         'subtotal'           => 'decimal:2',
+        'discount_amount'    => 'decimal:2',
     ];
 
     public function setIsSwapAttribute($value): void

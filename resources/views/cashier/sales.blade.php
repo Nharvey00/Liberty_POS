@@ -46,8 +46,8 @@
                                 @endif
                             </td>
                             <td class="py-3 px-4 border-b border-[#E5E9EF] text-[13px] whitespace-nowrap">
-                                <div class="font-semibold">{{ $order->created_at->format('M d, Y') }}</div>
-                                <div class="text-[#5B6472] text-[11.5px] mt-0.5">{{ $order->created_at->format('h:i A') }}</div>
+                                <div class="font-bold text-[#1C2430]">{{ ($order->transaction_date ?? $order->created_at)->format('M d, Y') }}</div>
+                                <div class="text-[#5B6472] text-[11px] mt-0.5">Created: {{ $order->created_at->format('M d, Y - h:i A') }}</div>
                             </td>
                             <td class="py-3 px-4 border-b border-[#E5E9EF] text-[13px]">
                                 @if($order->customer)

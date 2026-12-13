@@ -25,14 +25,34 @@
             
             <!-- Left Column: Inventory List (60% width with dedicated vertical scroll) -->
         <div class="w-full lg:w-[60%] flex flex-col bg-white border border-[#E5E9EF] rounded-[16px] p-5 lg:h-[calc(100vh-175px)] lg:min-h-[580px] shadow-xs">
-            <div class="flex items-center justify-between mb-3 shrink-0">
-                <h3 class="font-sans text-[15px] font-bold text-gray-900">Inventory Items</h3>
-                <span class="text-[11.5px] text-[#64748B]">{{ count($products) }} items available</span>
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-3 shrink-0">
+                <div class="flex items-center gap-3">
+                    <h3 class="font-sans text-[15px] font-bold text-gray-900">Inventory Items</h3>
+                    <div class="inline-flex items-center bg-[#F4F6F9] border border-[#E5E9EF] p-1 rounded-xl" role="tablist" aria-label="Product categories">
+                        <button type="button"
+                                role="tab"
+                                :aria-selected="activeCategory === 'tanks'"
+                                @click="activeCategory = 'tanks'"
+                                :class="activeCategory === 'tanks' ? 'bg-[#0B3B70] text-white shadow-xs' : 'text-[#5B6472] hover:text-[#1C2430]'"
+                                class="px-3 py-1.5 rounded-lg text-[12px] font-bold transition-colors cursor-pointer">
+                            LPG Tanks ({{ $tankProducts->count() }})
+                        </button>
+                        <button type="button"
+                                role="tab"
+                                :aria-selected="activeCategory === 'accessories'"
+                                @click="activeCategory = 'accessories'"
+                                :class="activeCategory === 'accessories' ? 'bg-[#0B3B70] text-white shadow-xs' : 'text-[#5B6472] hover:text-[#1C2430]'"
+                                class="px-3 py-1.5 rounded-lg text-[12px] font-bold transition-colors cursor-pointer">
+                            Accessories ({{ $accessoryProducts->count() }})
+                        </button>
+                    </div>
+                </div>
+                <span class="text-[11.5px] text-[#64748B]" x-text="activeCategory === 'tanks' ? '{{ $tankProducts->count() }} tank(s) available' : '{{ $accessoryProducts->count() }} accessory item(s) available'"></span>
             </div>
             <!-- Scrollable Product Grid inside Left Column -->
             <div class="flex-1 overflow-y-auto pr-1">
-                <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-3 gap-3">
-                    @foreach($products as $product)
+                <div x-show="activeCategory === 'tanks'" class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-3 gap-3">
+                    @forelse($tankProducts as $product)
                         <button type="button" 
                             @click="addToCart({{ $product }})"
                             :disabled="productQtyInCart({{ $product->id }}) >= {{ (int) $product->stock_quantity }}"
@@ -46,7 +66,33 @@
                                 <span class="text-[10.5px] font-bold bg-[#F4F6F9] text-[#0B3B70] inline-block px-2 py-0.5 rounded w-full text-center group-hover:bg-white/80">Stock: {{ $product->stock_quantity }}</span>
                             </div>
                         </button>
-                    @endforeach
+                    @empty
+                        <div class="col-span-full py-10 text-center text-[13px] text-[#5B6472] bg-[#F4F6F9] rounded-xl border border-dashed border-[#E5E9EF]">
+                            No LPG tanks with available stock.
+                        </div>
+                    @endforelse
+                </div>
+
+                <div x-show="activeCategory === 'accessories'" x-cloak style="display: none;" class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-3 gap-3">
+                    @forelse($accessoryProducts as $product)
+                        <button type="button" 
+                            @click="addToCart({{ $product }})"
+                            :disabled="productQtyInCart({{ $product->id }}) >= {{ (int) $product->stock_quantity }}"
+                            :aria-label="productQtyInCart({{ $product->id }}) >= {{ (int) $product->stock_quantity }} ? @js($product->name . ' — all available stock is already in the cart') : @js('Add ' . $product->name . ' to cart')"
+                            class="p-3.5 border border-[#E5E9EF] rounded-xl text-left bg-white hover:border-[#0B3B70] hover:bg-[#E7EEF7] transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0B3B70] flex flex-col justify-between h-full group cursor-pointer shadow-2xs hover:shadow-xs disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-white disabled:hover:border-[#E5E9EF]">
+                            <div>
+                                <h4 class="font-bold text-[13px] text-[#1C2430] group-hover:text-[#0B3B70] mb-1 leading-snug line-clamp-2">{{ $product->name }}</h4>
+                                <p class="text-[12.5px] font-semibold text-[#5B6472]">₱{{ number_format($product->price, 2) }}</p>
+                            </div>
+                            <div class="mt-2.5">
+                                <span class="text-[10.5px] font-bold bg-[#F4F6F9] text-[#0B3B70] inline-block px-2 py-0.5 rounded w-full text-center group-hover:bg-white/80">Stock: {{ $product->stock_quantity }}</span>
+                            </div>
+                        </button>
+                    @empty
+                        <div class="col-span-full py-10 text-center text-[13px] text-[#5B6472] bg-[#F4F6F9] rounded-xl border border-dashed border-[#E5E9EF]">
+                            No accessories with available stock.
+                        </div>
+                    @endforelse
                 </div>
             </div>
         </div>
@@ -80,17 +126,32 @@
             <form method="POST" action="{{ route('pos.store') }}" id="checkout-form" x-ref="checkoutForm" @submit.prevent="openCheckoutModal()" class="flex flex-col flex-1 min-h-0 overflow-hidden">
                 @csrf
                 
-                <!-- Customer Select (Fixed at top of cart) -->
-                <div class="px-4 py-2 border-b border-[#F1F5F9] bg-white shrink-0">
-                    <label class="block text-[10px] font-bold text-[#475569] uppercase tracking-wider mb-1">
-                        Customer <span class="text-[#94A3B8] font-normal normal-case">(Required for Credit / Discounts)</span>
-                    </label>
-                    <select name="customer_id" x-model="selectedCustomerId" @change="checkCustomerType()" class="w-full px-2.5 py-1.5 border border-[#CBD5E1] rounded-lg text-[12px] bg-white focus:ring-1 focus:ring-[#0B3B70] focus:border-[#0B3B70]">
-                        <option value="">-- Walk-in Customer --</option>
-                        <template x-for="customer in customers" :key="customer.id">
-                            <option :value="customer.id" x-text="customer.name + (customer.business_name ? ' (' + customer.business_name + ')' : '')"></option>
-                        </template>
-                    </select>
+                <!-- Customer & Date Bought (Fixed at top of cart) -->
+                <div class="px-4 py-2.5 border-b border-[#F1F5F9] bg-white shrink-0 space-y-2">
+                    <div>
+                        <label class="block text-[10px] font-bold text-[#475569] uppercase tracking-wider mb-1">
+                            Customer <span class="text-[#94A3B8] font-normal normal-case">(Required for Credit / Client Rates)</span>
+                        </label>
+                        <select name="customer_id" x-model="selectedCustomerId" @change="checkCustomerType()" class="w-full px-2.5 py-1.5 border border-[#CBD5E1] rounded-lg text-[12px] bg-white focus:ring-1 focus:ring-[#0B3B70] focus:border-[#0B3B70]">
+                            <option value="">-- Walk-in Customer --</option>
+                            <template x-for="customer in customers" :key="customer.id">
+                                <option :value="customer.id" x-text="customer.name + (customer.business_name ? ' (' + customer.business_name + ')' : '')"></option>
+                            </template>
+                        </select>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <label for="transaction_date" class="block text-[10px] font-bold text-[#475569] uppercase tracking-wider shrink-0">
+                            Date Bought <span class="text-[#B5504B]">*</span>
+                        </label>
+                        <input type="date"
+                               id="transaction_date"
+                               name="transaction_date"
+                               x-model="transactionDate"
+                               max="{{ now()->toDateString() }}"
+                               value="{{ old('transaction_date', now()->toDateString()) }}"
+                               required
+                               class="flex-1 px-2.5 py-1 border border-[#CBD5E1] rounded-lg text-[12px] font-semibold text-[#1C2430] bg-[#F8FAFC] focus:bg-white focus:ring-1 focus:ring-[#0B3B70] focus:border-[#0B3B70]">
+                    </div>
                 </div>
 
                 <!-- Scrollable Items Area (High-Density UI, Compact Single-Row Items) -->
@@ -164,6 +225,9 @@
                                     <!-- Subtotal -->
                                     <div class="col-span-2 text-right">
                                         <span class="text-[13px] font-bold text-gray-900" x-text="'₱' + getItemSubtotal(item).toFixed(2)"></span>
+                                        <template x-if="getItemDiscountInfo(item).amount > 0">
+                                            <div class="text-[10px] font-bold text-[#1E8E5A] leading-tight mt-0.5" x-text="'-₱' + getItemDiscountInfo(item).amount.toFixed(2)"></div>
+                                        </template>
                                     </div>
 
                                     <!-- Remove Item Button -->
@@ -177,6 +241,18 @@
                                         </button>
                                     </div>
                                 </div>
+
+                                <!-- Per-item Discount Eligibility / Breakdown Tag -->
+                                <template x-if="hasActiveDiscountContext() && (!item.is_discount_eligible || getItemDiscountInfo(item).amount > 0)">
+                                    <div class="mt-1 flex items-center justify-between text-[10px]">
+                                        <template x-if="getItemDiscountInfo(item).amount > 0">
+                                            <span class="font-semibold text-[#1E8E5A]" x-text="getItemDiscountInfo(item).label"></span>
+                                        </template>
+                                        <template x-if="!item.is_discount_eligible">
+                                            <span class="px-1.5 py-0.5 rounded bg-[#F4F6F9] text-[#5B6472] font-semibold border border-[#E5E9EF]" x-text="item.is_accessory ? 'No discount (Accessory)' : 'No discount (non-Gasul)'"></span>
+                                        </template>
+                                    </div>
+                                </template>
 
                                 <!-- Tank Swap Toggle (Cylinders Only) -->
                                 <template x-if="item.is_cylinder && !item.is_accessory && item.standard_capacity_kg > 0">
@@ -210,90 +286,113 @@
 
                 <!-- Fixed Footer / Discount & Checkout (Anchored at the bottom) -->
                 <div class="p-3.5 border-t border-[#E2E8F0] bg-white shrink-0 shadow-lg space-y-2.5">
-                    <!-- Discount Logic Workflow (Always Editable, Auto-Populated from Customer Default) -->
+                    <!-- Discount Logic Workflow (Locked for Registered Customers, Restricted for Walk-In) -->
                     <div class="p-2.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl space-y-2">
-                        <div class="flex items-center justify-between gap-2">
-                            <div class="flex items-center gap-1.5 shrink-0">
-                                <label class="block text-[10.5px] font-bold text-[#334155] uppercase tracking-wider">
-                                    Discount Type
-                                </label>
-                                <span x-show="hasDefaultDiscount" style="display: none;" class="px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-[#EEF2FF] text-[#4338CA] border border-[#C7D2FE]">
-                                    Auto-filled
-                                </span>
+                        <!-- Registered Customer: Strictly Locked to Client Profile -->
+                        <template x-if="selectedCustomer !== null">
+                            <div class="space-y-1.5">
+                                <div class="flex items-center justify-between gap-2">
+                                    <span class="text-[10.5px] font-bold text-[#334155] uppercase tracking-wider">Discount</span>
+                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#E7EEF7] text-[#0B3B70] border border-[#C7D7EC]">
+                                        Locked to Client Profile
+                                    </span>
+                                </div>
+                                <div class="text-[11.5px] text-[#1C2430] bg-white border border-[#E5E9EF] rounded-lg px-2.5 py-2 space-y-1">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <span class="font-semibold text-[#5B6472]">Applied Discount:</span>
+                                        <span class="font-bold text-[#0B3B70]" x-text="registeredCustomerSummaryLabel()"></span>
+                                    </div>
+                                    <template x-if="selectedCustomer.product_discounts && selectedCustomer.product_discounts.length > 0">
+                                        <div class="text-[10.5px] text-[#5B6472] border-t border-dashed border-[#E5E9EF] pt-1">
+                                            <span class="font-semibold">Per-product Gasul rules:</span>
+                                            <span x-text="selectedCustomer.product_discounts.map(pd => (pd.product ? pd.product.name : 'Gasul') + ': ' + (pd.discount_mode === 'percentage' ? parseFloat(pd.discount_value) + '%' : '₱' + parseFloat(pd.discount_value).toFixed(2) + '/unit')).join(' · ')"></span>
+                                        </div>
+                                    </template>
+                                </div>
+                                <template x-if="customerNeedsSeniorPwdUi()">
+                                    <div class="pt-1">
+                                        <button type="button" @click="openDiscountModal()" class="w-full py-1.5 flex items-center justify-center gap-2 text-[11px] font-bold rounded-lg transition-colors"
+                                                :class="needsDiscountDetails ? 'text-[#B45309] bg-[#FFFBEB] border border-[#FDE68A] hover:bg-[#FEF3C7]' : 'text-[#0B3B70] bg-[#E7EEF7] hover:bg-[#D4E0F0]'">
+                                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
+                                            <span x-text="discountRefName && discountRefId ? 'ID Details: ' + discountRefName + ' (' + discountRefId + ')' : 'Add ' + (seniorPwdModalType() === 'senior' ? 'Senior' : 'PWD') + ' ID Details'"></span>
+                                        </button>
+                                    </div>
+                                </template>
                             </div>
-                            <select name="discount_type" 
-                                    x-model="discountType" 
-                                    @change="onDiscountTypeChange()" 
-                                    class="flex-1 px-2.5 py-1.5 border border-[#CBD5E1] rounded-lg text-[12px] font-medium bg-white focus:ring-1 focus:ring-[#0B3B70] focus:border-[#0B3B70]">
-                                <option value="none">None</option>
-                                <option value="regular">Regular</option>
-                                <option value="tertiary">Tertiary</option>
-                                <option value="industrial">Industrial</option>
-                                <option value="senior">Senior</option>
-                                <option value="pwd">PWD</option>
-                                <option value="promo">Promo</option>
-                            </select>
-                        </div>
+                        </template>
 
-                        <!-- Dynamic UI logic: Discount Value input appears if type !== "none" -->
-                        <div x-show="discountType !== 'none'" x-cloak
-                             x-transition:enter="transition ease-out duration-150"
-                             x-transition:enter-start="opacity-0 -translate-y-1"
-                             x-transition:enter-end="opacity-100 translate-y-0"
-                             class="pt-1.5 border-t border-[#E2E8F0] space-y-2">
-                            
-                            <!-- Percentage Input for Senior / PWD -->
-                            <template x-if="['senior', 'pwd'].includes(discountType)">
-                                <div class="flex items-center gap-2">
-                                    <label class="text-[11px] font-bold text-[#334155] shrink-0">Discount Rate (%):</label>
-                                    <div class="relative flex-1">
-                                        <input type="number" 
-                                               x-model.number="discountRate" 
-                                               @input="isDiscountManuallyOverridden = true"
-                                               min="0" 
-                                               max="100" 
-                                               step="0.01" 
-                                               placeholder="20" 
-                                               class="w-full pl-2.5 pr-7 py-1 border border-[#CBD5E1] rounded-lg text-[12px] font-semibold bg-white focus:ring-1 focus:ring-[#0B3B70] focus:border-[#0B3B70]">
-                                        <div class="absolute inset-y-0 right-0 pr-2.5 flex items-center pointer-events-none text-gray-500 font-bold text-[12px]">%</div>
-                                    </div>
-                                    <span class="text-[11px] font-bold text-[#B5504B] shrink-0" x-text="'-₱' + calculateDiscountAmount().toFixed(2)"></span>
+                        <!-- Walk-In Customer: Restricted Dropdown (None, Senior Citizen, PWD, Admin Promo) -->
+                        <template x-if="selectedCustomer === null">
+                            <div class="space-y-2">
+                                <div class="flex items-center justify-between gap-2">
+                                    <label class="block text-[10.5px] font-bold text-[#334155] uppercase tracking-wider shrink-0">
+                                        Discount Type
+                                    </label>
+                                    <select x-model="discountType"
+                                            @change="onDiscountTypeChange()"
+                                            class="flex-1 px-2.5 py-1.5 border border-[#CBD5E1] rounded-lg text-[12px] font-medium bg-white focus:ring-1 focus:ring-[#0B3B70] focus:border-[#0B3B70]">
+                                        <option value="none">None</option>
+                                        <option value="senior">Senior Citizen</option>
+                                        <option value="pwd">PWD</option>
+                                        <option value="promo" :disabled="!walkinPromoActive" x-text="walkinPromoActive ? ('Promo (' + walkinPromoBadgeLabel + ')') : 'Promo (Disabled)'"></option>
+                                    </select>
                                 </div>
-                            </template>
 
-                            <!-- Fixed Peso Input for Regular / Tertiary / Industrial / Promo / Custom -->
-                            <template x-if="!['senior', 'pwd', 'none'].includes(discountType)">
-                                <div class="flex items-center gap-2">
-                                    <label class="text-[11px] font-bold text-[#334155] shrink-0">Discount Amount (₱):</label>
-                                    <div class="relative flex-1">
-                                        <div class="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-gray-500 font-bold text-[12px]">₱</div>
-                                        <input type="number" 
-                                               x-model.number="discountValue" 
-                                               @input="isDiscountManuallyOverridden = true"
-                                               min="0" 
-                                               step="0.01" 
-                                               placeholder="0.00" 
-                                               class="w-full pl-7 pr-2 py-1 border border-[#CBD5E1] rounded-lg text-[12px] font-semibold bg-white focus:ring-1 focus:ring-[#0B3B70] focus:border-[#0B3B70]">
-                                    </div>
-                                </div>
-                            </template>
+                                <div x-show="discountType !== 'none'" x-cloak
+                                     x-transition:enter="transition ease-out duration-150"
+                                     x-transition:enter-start="opacity-0 -translate-y-1"
+                                     x-transition:enter-end="opacity-100 translate-y-0"
+                                     class="pt-1.5 border-t border-[#E2E8F0] space-y-2">
 
-                            <!-- Hidden inputs submitted to PosController::store -->
-                            <input type="hidden" name="discount_amount" :value="calculateDiscountAmount()">
-                            <input type="hidden" name="discount_rate" :value="['senior', 'pwd'].includes(discountType) ? discountRate : ''">
-                            <input type="hidden" name="discount_reference_name" :value="discountRefName">
-                            <input type="hidden" name="discount_reference_id" :value="discountRefId">
-                            
-                            <template x-if="['senior', 'pwd'].includes(discountType)">
-                                <div class="pt-1.5 border-t border-dashed border-[#E2E8F0]">
-                                    <button type="button" @click="openDiscountModal()" class="w-full py-1.5 flex items-center justify-center gap-2 text-[11px] font-bold rounded-lg transition-colors"
-                                            :class="needsDiscountDetails ? 'text-[#B45309] bg-[#FFFBEB] border border-[#FDE68A] hover:bg-[#FEF3C7]' : 'text-[#0B3B70] bg-[#E7EEF7] hover:bg-[#D4E0F0]'">
-                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
-                                        <span x-text="discountRefName && discountRefId ? 'ID Details: ' + discountRefName + ' (' + discountRefId + ')' : 'Add ' + (discountType === 'senior' ? 'Senior' : 'PWD') + ' ID Details'"></span>
-                                    </button>
+                                    <!-- Senior / PWD Rate (Locked 20% for Cashiers; Gasul Only) -->
+                                    <template x-if="['senior', 'pwd'].includes(discountType)">
+                                        <div class="space-y-1.5">
+                                            <div class="flex items-center justify-between gap-2">
+                                                <span class="text-[11px] font-bold text-[#334155]">Gasul Discount Rate:</span>
+                                                <template x-if="isCashier">
+                                                    <span class="px-2 py-0.5 rounded bg-[#E7EEF7] text-[#0B3B70] text-[11px] font-bold">20% (Statutory)</span>
+                                                </template>
+                                                <template x-if="!isCashier">
+                                                    <div class="relative w-24">
+                                                        <input type="number"
+                                                               x-model.number="discountRate"
+                                                               min="0"
+                                                               max="100"
+                                                               step="0.01"
+                                                               class="w-full pl-2 pr-6 py-1 border border-[#CBD5E1] rounded-lg text-[12px] font-semibold bg-white focus:ring-1 focus:ring-[#0B3B70]">
+                                                        <span class="absolute inset-y-0 right-2 flex items-center text-[11px] font-bold text-[#5B6472]">%</span>
+                                                    </div>
+                                                </template>
+                                                <span class="text-[11px] font-bold text-[#B5504B] shrink-0" x-text="'-₱' + calculateDiscountAmount().toFixed(2)"></span>
+                                            </div>
+                                            <button type="button" @click="openDiscountModal()" class="w-full py-1.5 flex items-center justify-center gap-2 text-[11px] font-bold rounded-lg transition-colors"
+                                                    :class="needsDiscountDetails ? 'text-[#B45309] bg-[#FFFBEB] border border-[#FDE68A] hover:bg-[#FEF3C7]' : 'text-[#0B3B70] bg-[#E7EEF7] hover:bg-[#D4E0F0]'">
+                                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
+                                                <span x-text="discountRefName && discountRefId ? 'ID Details: ' + discountRefName + ' (' + discountRefId + ')' : 'Add ' + (discountType === 'senior' ? 'Senior' : 'PWD') + ' ID Details'"></span>
+                                            </button>
+                                        </div>
+                                    </template>
+
+                                    <!-- Walk-In Promo (Read-Only Admin Preset; Gasul Only) -->
+                                    <template x-if="discountType === 'promo'">
+                                        <div class="flex items-center justify-between gap-2 bg-white border border-[#E5E9EF] rounded-lg px-2.5 py-1.5">
+                                            <div>
+                                                <div class="text-[10px] font-bold text-[#5B6472] uppercase">Admin Walk-In Promo</div>
+                                                <div class="text-[11.5px] font-bold text-[#0B3B70]" x-text="walkinPromoBadgeLabel"></div>
+                                            </div>
+                                            <span class="text-[11.5px] font-bold text-[#B5504B]" x-text="'-₱' + calculateDiscountAmount().toFixed(2)"></span>
+                                        </div>
+                                    </template>
                                 </div>
-                            </template>
-                        </div>
+                            </div>
+                        </template>
+
+                        <!-- Hidden inputs submitted to PosController::store -->
+                        <input type="hidden" name="discount_type" :value="effectiveSubmittedDiscountType()">
+                        <input type="hidden" name="discount_amount" :value="calculateDiscountAmount().toFixed(2)">
+                        <input type="hidden" name="discount_rate" :value="['senior', 'pwd'].includes(discountType) ? discountRate : ''">
+                        <input type="hidden" name="discount_reference_name" :value="discountRefName">
+                        <input type="hidden" name="discount_reference_id" :value="discountRefId">
                     </div>
 
                     <!-- Payment Method -->
@@ -318,7 +417,7 @@
                         </div>
                         <template x-if="calculateDiscountAmount() > 0">
                             <div class="flex justify-between items-center text-[11.5px] text-[#B5504B] font-semibold">
-                                <span x-text="'Less Discount (' + discountType.charAt(0).toUpperCase() + discountType.slice(1) + '):'"></span>
+                                <span x-text="'Less Discount (' + activeDiscountHeading() + '):'"></span>
                                 <span class="font-bold" x-text="'-₱' + calculateDiscountAmount().toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})"></span>
                             </div>
                         </template>
@@ -385,13 +484,17 @@
                         </div>
                         <template x-if="calculateDiscountAmount() > 0">
                             <div class="flex justify-between items-center text-[#B5504B]">
-                                <span class="font-semibold" x-text="'Discount (' + discountType.charAt(0).toUpperCase() + discountType.slice(1) + '):'"></span>
+                                <span class="font-semibold" x-text="'Discount (' + activeDiscountHeading() + '):'"></span>
                                 <span class="font-bold" x-text="'-₱' + calculateDiscountAmount().toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})"></span>
                             </div>
                         </template>
                         <div class="flex justify-between items-center border-t border-[#E2E8F0] pt-2">
                             <span class="text-[#64748B] font-semibold">Total Amount:</span>
                             <span class="font-sans text-lg font-black text-gray-900" x-text="'₱' + calculateTotal().toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})"></span>
+                        </div>
+                        <div class="flex justify-between items-center">
+                            <span class="text-[#64748B] font-semibold">Date Bought:</span>
+                            <span class="font-bold text-[#0B3B70]" x-text="formatTransactionDate(transactionDate)"></span>
                         </div>
                         <div class="flex justify-between items-center">
                             <span class="text-[#64748B] font-semibold">Items in Cart:</span>
@@ -443,7 +546,7 @@
                 <div class="flex items-center justify-center w-12 h-12 mx-auto bg-[#E7EEF7] rounded-full mb-4" aria-hidden="true">
                     <svg class="w-6 h-6 text-[#0B3B70]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V8a2 2 0 00-2-2h-5m-4 0V5a2 2 0 114 0v1m-4 0a2 2 0 104 0m-5 8a2 2 0 100-4 2 2 0 000 4zm0 0c1.306 0 2.417.835 2.83 2M9 14a3.001 3.001 0 00-2.83 2M15 11h3m-3 4h2"></path></svg>
                 </div>
-                <h3 id="discount-details-title" class="text-[17px] font-bold text-center text-gray-900 mb-6" x-text="discountType === 'senior' ? 'Senior Citizen Details' : 'PWD Details'"></h3>
+                <h3 id="discount-details-title" class="text-[17px] font-bold text-center text-gray-900 mb-6" x-text="seniorPwdModalType() === 'senior' ? 'Senior Citizen Details' : 'PWD Details'"></h3>
                 <div x-show="discountDetailsError" x-cloak role="alert" class="mb-4 bg-[#F7E9E8] border border-[#B5504B] text-[#B5504B] px-3 py-2 rounded-lg text-[12px] font-semibold" x-text="discountDetailsError"></div>
                 <div class="space-y-4">
                     <div>
@@ -469,7 +572,11 @@
             const RESIDUAL_CUSTOMER_TYPES = ['Coke (Residual)', 'Company', 'Corporate'];
 
             return {
+                activeCategory: 'tanks',
                 customers: @json($customers),
+                walkinPromo: @json($walkinPromoConfig),
+                isCashier: @json($isCashier),
+                transactionDate: @js(old('transaction_date', now()->toDateString())),
                 selectedCustomerId: '',
                 isCompany: false,
                 cart: [],
@@ -484,9 +591,31 @@
                 showConfirmModal: false,
                 showDiscountModal: false,
                 isSubmitting: false,
-                isDiscountManuallyOverridden: false,
 
                 init() {},
+
+                /* ---------- Date & Walk-in Promo helpers ---------- */
+
+                formatTransactionDate(dateStr) {
+                    if (!dateStr) return 'Today';
+                    const parts = String(dateStr).split('-');
+                    if (parts.length !== 3) return dateStr;
+                    const dt = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
+                    return dt.toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' });
+                },
+
+                get walkinPromoActive() {
+                    return !!(this.walkinPromo && this.walkinPromo.enabled && parseFloat(this.walkinPromo.value) > 0);
+                },
+
+                get walkinPromoBadgeLabel() {
+                    if (!this.walkinPromo) return '';
+                    const val = parseFloat(this.walkinPromo.value) || 0;
+                    if (this.walkinPromo.mode === 'percentage') {
+                        return parseFloat(val.toFixed(2)) + '% on Gasul';
+                    }
+                    return '₱' + val.toFixed(2) + ' / Gasul tank';
+                },
 
                 /* ---------- Customer helpers ---------- */
 
@@ -514,19 +643,109 @@
                     if (['senior', 'pwd'].includes(type)) {
                         this.discountRate = (!isNaN(configuredVal) && configuredVal > 0) ? Math.min(100, configuredVal) : 20;
                         this.discountValue = 0;
-                    } else {
+                    } else if (type) {
                         this.discountValue = (!isNaN(configuredVal) && configuredVal > 0) ? Math.round(configuredVal * 100) / 100 : 0;
+                        this.discountRate = 0;
+                    } else {
+                        this.discountValue = 0;
                         this.discountRate = 0;
                     }
                 },
 
                 get hasDefaultDiscount() {
-                    return this.defaultDiscountTypeFor(this.selectedCustomer) !== null;
+                    const customer = this.selectedCustomer;
+                    if (!customer) return false;
+                    return this.defaultDiscountTypeFor(customer) !== null || (customer.product_discounts && customer.product_discounts.length > 0);
+                },
+
+                customerProductRuleFor(customer, productId) {
+                    if (!customer || !Array.isArray(customer.product_discounts)) return null;
+                    return customer.product_discounts.find(pd => Number(pd.product_id) === Number(productId)) || null;
+                },
+
+                seniorPwdModalType() {
+                    const customer = this.selectedCustomer;
+                    if (!customer) {
+                        return ['senior', 'pwd'].includes(this.discountType) ? this.discountType : 'senior';
+                    }
+                    const fallbackType = this.defaultDiscountTypeFor(customer);
+                    for (const item of this.cart) {
+                        if (!item.is_discount_eligible) continue;
+                        const rule = this.customerProductRuleFor(customer, item.id);
+                        const effType = rule ? (String(rule.discount_type || '').toLowerCase() || fallbackType) : fallbackType;
+                        if (['senior', 'pwd'].includes(effType)) return effType;
+                    }
+                    if (['senior', 'pwd'].includes(fallbackType)) return fallbackType;
+                    return 'senior';
+                },
+
+                customerNeedsSeniorPwdUi() {
+                    const customer = this.selectedCustomer;
+                    if (!customer) return ['senior', 'pwd'].includes(this.discountType);
+                    const fallbackType = this.defaultDiscountTypeFor(customer);
+                    for (const item of this.cart) {
+                        if (!item.is_discount_eligible) continue;
+                        const rule = this.customerProductRuleFor(customer, item.id);
+                        const effType = rule ? (String(rule.discount_type || '').toLowerCase() || fallbackType) : fallbackType;
+                        if (['senior', 'pwd'].includes(effType)) return true;
+                    }
+                    if (this.cart.length === 0 && ['senior', 'pwd'].includes(fallbackType)) {
+                        return true;
+                    }
+                    return false;
                 },
 
                 get needsDiscountDetails() {
+                    if (this.selectedCustomer) {
+                        return this.customerNeedsSeniorPwdUi()
+                            && (!(this.discountRefName || '').trim() || !(this.discountRefId || '').trim());
+                    }
                     return ['senior', 'pwd'].includes(this.discountType)
                         && (!(this.discountRefName || '').trim() || !(this.discountRefId || '').trim());
+                },
+
+                registeredCustomerSummaryLabel() {
+                    const customer = this.selectedCustomer;
+                    if (!customer) return 'None';
+                    const fallbackType = this.defaultDiscountTypeFor(customer);
+                    const hasRules = Array.isArray(customer.product_discounts) && customer.product_discounts.length > 0;
+                    if (!fallbackType && !hasRules) {
+                        return 'No discount on profile';
+                    }
+                    if (!fallbackType && hasRules) {
+                        return customer.product_discounts.length + ' Gasul product rule(s)';
+                    }
+                    const labelName = fallbackType === 'senior' ? 'Senior Citizen' : (fallbackType === 'pwd' ? 'PWD' : fallbackType.charAt(0).toUpperCase() + fallbackType.slice(1));
+                    const val = parseFloat(customer.default_discount_percentage) || 0;
+                    if (['senior', 'pwd'].includes(fallbackType)) {
+                        const rate = val > 0 ? Math.min(100, val) : 20;
+                        return labelName + ' (' + parseFloat(rate.toFixed(2)) + '% Gasul)';
+                    }
+                    return labelName + ' (₱' + val.toFixed(2) + '/Gasul unit)';
+                },
+
+                hasActiveDiscountContext() {
+                    if (this.selectedCustomer) {
+                        return this.hasDefaultDiscount;
+                    }
+                    return this.discountType !== 'none';
+                },
+
+                activeDiscountHeading() {
+                    if (this.selectedCustomer) {
+                        return 'Client Profile';
+                    }
+                    if (this.discountType === 'senior') return 'Senior Citizen';
+                    if (this.discountType === 'pwd') return 'PWD';
+                    if (this.discountType === 'promo') return 'Promo';
+                    return this.discountType.charAt(0).toUpperCase() + this.discountType.slice(1);
+                },
+
+                effectiveSubmittedDiscountType() {
+                    if (this.selectedCustomer) {
+                        return this.defaultDiscountTypeFor(this.selectedCustomer) || 'none';
+                    }
+                    return this.discountType || 'none';
                 },
 
                 /* ---------- Quantity & stock helpers ---------- */
@@ -616,8 +835,6 @@
                     this.isCompany = this.isResidualCustomer(customer);
                     this.normalizeResidualLines();
 
-                    this.isDiscountManuallyOverridden = false; // Reset override on customer change
-
                     // Credit (Utang) always requires a registered customer
                     if (!customer && this.paymentMethod === 'Credit') {
                         this.paymentMethod = 'Cash';
@@ -628,6 +845,12 @@
                         this.discountType = defaultType;
                         this.applyDefaultDiscount(customer);
                         this.discountRefName = customer.default_discount_ref_name || (['senior', 'pwd'].includes(defaultType) ? customer.name : '');
+                        this.discountRefId = customer.default_discount_ref_id || '';
+                    } else if (customer) {
+                        this.discountType = 'none';
+                        this.discountValue = 0;
+                        this.discountRate = 0;
+                        this.discountRefName = customer.default_discount_ref_name || '';
                         this.discountRefId = customer.default_discount_ref_id || '';
                     } else {
                         this.discountType = 'none';
@@ -645,6 +868,7 @@
 
                     const isAccessory = product.is_accessory === true || product.standard_capacity_kg === null || parseFloat(product.standard_capacity_kg) <= 0;
                     const isCylinder = !isAccessory;
+                    const isDiscountEligible = Boolean(product.is_discount_eligible);
                     // Coke (Residual) account LPG cylinders: add each cylinder as an independent line item with qty=1
                     const isCokeCylinder = this.isCompany && isCylinder;
                     const existingItem = isCokeCylinder ? null : this.cart.find(item => item.id === product.id);
@@ -661,6 +885,7 @@
                             stock_quantity: stock,
                             is_accessory: isAccessory,
                             is_cylinder: isCylinder,
+                            is_discount_eligible: isDiscountEligible,
                             quantity: 1,
                             is_swap: isCylinder,
                             residual_kg: null
@@ -721,35 +946,35 @@
                     return Math.round(total * 100) / 100;
                 },
 
-                /* ---------- Discounts ---------- */
+                /* ---------- Discounts (Gasul-Only, Per-Product & Per-Unit) ---------- */
 
                 onDiscountTypeChange() {
-                    this.isDiscountManuallyOverridden = false;
-                    const customer = this.selectedCustomer;
+                    if (this.selectedCustomer) return;
 
                     if (this.discountType === 'none') {
                         this.discountValue = 0;
                         this.discountRate = 0;
-                    } else if (customer && this.defaultDiscountTypeFor(customer) === this.discountType) {
-                        this.applyDefaultDiscount(customer);
-                    } else if (['senior', 'pwd'].includes(this.discountType)) {
-                        this.discountRate = 20;
-                        this.discountValue = 0;
-                    } else {
-                        this.discountValue = 0;
-                        this.discountRate = 0;
-                    }
-
-                    if (!['senior', 'pwd'].includes(this.discountType)) {
                         this.discountRefName = '';
                         this.discountRefId = '';
-                    } else {
-                        if (customer) {
-                            this.discountRefName = this.discountRefName || customer.default_discount_ref_name || customer.name || '';
-                            this.discountRefId = this.discountRefId || customer.default_discount_ref_id || '';
-                        }
+                        return;
+                    }
+
+                    if (['senior', 'pwd'].includes(this.discountType)) {
+                        this.discountRate = 20;
+                        this.discountValue = 0;
                         if (!this.discountRefName || !this.discountRefId) {
                             this.openDiscountModal();
+                        }
+                        return;
+                    }
+
+                    if (this.discountType === 'promo') {
+                        this.discountRefName = '';
+                        this.discountRefId = '';
+                        if (!this.walkinPromoActive) {
+                            this.discountType = 'none';
+                            this.discountValue = 0;
+                            this.discountRate = 0;
                         }
                     }
                 },
@@ -780,8 +1005,8 @@
                     this.discountDetailsError = '';
                     this.showDiscountModal = false;
 
-                    // A manually chosen Senior/PWD discount without saved details cannot be applied
-                    if (!this.hasDefaultDiscount && (!snapshot.name || !snapshot.id)) {
+                    // A walk-in Senior/PWD discount without saved details cannot be applied
+                    if (!this.selectedCustomer && (!snapshot.name || !snapshot.id)) {
                         this.discountType = 'none';
                         this.discountValue = 0;
                         this.discountRate = 0;
@@ -790,27 +1015,85 @@
                     }
                 },
 
-                calculateDiscountAmount() {
-                    if (this.discountType === 'none') {
-                        return 0;
-                    }
-                    const subtotal = this.calculateSubtotal();
-                    if (subtotal <= 0) {
-                        return 0;
+                getItemDiscountInfo(item) {
+                    const lineGross = this.getItemSubtotal(item);
+                    const quantity = this.qty(item);
+                    if (!item.is_discount_eligible || lineGross <= 0 || quantity <= 0) {
+                        return { amount: 0, label: '' };
                     }
 
+                    const customer = this.selectedCustomer;
+                    if (customer) {
+                        const fallbackType = this.defaultDiscountTypeFor(customer);
+                        const rule = this.customerProductRuleFor(customer, item.id);
+
+                        if (rule) {
+                            const val = Math.max(0, parseFloat(rule.discount_value) || 0);
+                            if (val <= 0) return { amount: 0, label: '' };
+                            const type = String(rule.discount_type || '').toLowerCase() || fallbackType || 'regular';
+                            const typeTitle = type === 'senior' ? 'Senior Citizen' : (type === 'pwd' ? 'PWD' : type.charAt(0).toUpperCase() + type.slice(1));
+
+                            if (String(rule.discount_mode).toLowerCase() === 'percentage') {
+                                const rate = Math.min(100, val);
+                                const raw = Math.round((lineGross * (rate / 100)) * 100) / 100;
+                                return { amount: Math.min(raw, lineGross), label: typeTitle + ' (' + parseFloat(rate.toFixed(2)) + '%)' };
+                            }
+
+                            const raw = Math.round((val * quantity) * 100) / 100;
+                            return { amount: Math.min(raw, lineGross), label: typeTitle + ' (₱' + val.toFixed(2) + '/unit)' };
+                        }
+
+                        if (fallbackType) {
+                            const defVal = Math.max(0, parseFloat(customer.default_discount_percentage) || 0);
+                            const typeTitle = fallbackType === 'senior' ? 'Senior Citizen' : (fallbackType === 'pwd' ? 'PWD' : fallbackType.charAt(0).toUpperCase() + fallbackType.slice(1));
+
+                            if (['senior', 'pwd'].includes(fallbackType)) {
+                                const rate = defVal > 0 ? Math.min(100, defVal) : 20;
+                                const raw = Math.round((lineGross * (rate / 100)) * 100) / 100;
+                                return { amount: Math.min(raw, lineGross), label: typeTitle + ' (' + parseFloat(rate.toFixed(2)) + '%)' };
+                            }
+
+                            if (defVal <= 0) return { amount: 0, label: '' };
+                            const raw = Math.round((defVal * quantity) * 100) / 100;
+                            return { amount: Math.min(raw, lineGross), label: typeTitle + ' (₱' + defVal.toFixed(2) + '/unit)' };
+                        }
+
+                        return { amount: 0, label: '' };
+                    }
+
+                    // Walk-in discount rules (Gasul cylinders only)
                     if (['senior', 'pwd'].includes(this.discountType)) {
-                        const rate = parseFloat(this.discountRate);
-                        if (isNaN(rate) || rate <= 0) return 0;
-                        const clampedRate = Math.min(100, Math.max(0, rate));
-                        const raw = Math.round((subtotal * (clampedRate / 100)) * 100) / 100;
-                        return Math.min(raw, subtotal);
+                        const rate = this.isCashier ? 20 : Math.min(100, Math.max(0, parseFloat(this.discountRate) || 0));
+                        if (rate <= 0) return { amount: 0, label: '' };
+                        const raw = Math.round((lineGross * (rate / 100)) * 100) / 100;
+                        const label = (this.discountType === 'senior' ? 'Senior Citizen' : 'PWD') + ' (' + parseFloat(rate.toFixed(2)) + '%)';
+                        return { amount: Math.min(raw, lineGross), label };
                     }
 
-                    const amount = parseFloat(this.discountValue);
-                    if (isNaN(amount) || amount <= 0) return 0;
-                    const raw = Math.round(amount * 100) / 100;
-                    return Math.min(raw, subtotal);
+                    if (this.discountType === 'promo' && this.walkinPromoActive) {
+                        const val = parseFloat(this.walkinPromo.value) || 0;
+                        if (this.walkinPromo.mode === 'percentage') {
+                            const rate = Math.min(100, val);
+                            const raw = Math.round((lineGross * (rate / 100)) * 100) / 100;
+                            return { amount: Math.min(raw, lineGross), label: 'Walk-In Promo (' + parseFloat(rate.toFixed(2)) + '%)' };
+                        }
+                        const raw = Math.round((val * quantity) * 100) / 100;
+                        return { amount: Math.min(raw, lineGross), label: 'Walk-In Promo (₱' + val.toFixed(2) + '/unit)' };
+                    }
+
+                    return { amount: 0, label: '' };
+                },
+
+                calculateDiscountAmount() {
+                    const subtotal = this.calculateSubtotal();
+                    if (subtotal <= 0) return 0;
+
+                    let totalDiscount = 0;
+                    this.cart.forEach(item => {
+                        totalDiscount += this.getItemDiscountInfo(item).amount;
+                    });
+
+                    return Math.min(Math.round(totalDiscount * 100) / 100, subtotal);
                 },
 
                 calculateTotal() {

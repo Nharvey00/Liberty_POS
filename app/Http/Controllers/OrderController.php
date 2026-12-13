@@ -65,6 +65,8 @@ class OrderController extends Controller
     {
         $status = $request->query('status');
         $search = $request->query('search');
+        $fromDate = $request->query('from_date');
+        $toDate = $request->query('to_date');
 
         $query = Order::with(['customer', 'items.product', 'user', 'voidedByUser'])->latest();
 
@@ -72,6 +74,14 @@ class OrderController extends Controller
             $query->where('status', 'voided');
         } elseif ($status === 'completed') {
             $query->where('status', 'completed');
+        }
+
+        if ($fromDate && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $fromDate)) {
+            $query->whereRaw(Order::effectiveDateSql('orders') . ' >= ?', [$fromDate]);
+        }
+
+        if ($toDate && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $toDate)) {
+            $query->whereRaw(Order::effectiveDateSql('orders') . ' <= ?', [$toDate]);
         }
 
         if ($search) {

@@ -24,6 +24,7 @@ class Order extends Model
         'voided_by',
         'voided_at',
         'void_reason',
+        'transaction_date',
         'created_at',
     ];
 
@@ -31,8 +32,49 @@ class Order extends Model
      * Attribute casts for reliable type handling.
      */
     protected $casts = [
-        'voided_at' => 'datetime',
+        'voided_at'        => 'datetime',
+        'transaction_date' => 'date',
     ];
+
+    /**
+     * Portable SQL expression resolving the effective transaction date (transaction_date fallback to created_at date).
+     */
+    public static function effectiveDateSql(string $table = 'orders'): string
+    {
+        $driver = \Illuminate\Support\Facades\DB::connection()->getDriverName();
+        if ($driver === 'pgsql') {
+            return "COALESCE({$table}.transaction_date, {$table}.created_at::date)";
+        }
+
+        return "COALESCE(DATE({$table}.transaction_date), DATE({$table}.created_at))";
+    }
+
+    /**
+     * Filter orders matching a single effective transaction date.
+     */
+    public function scopeWhereTransactionDate($query, $date)
+    {
+        $dateStr = $date instanceof \Carbon\CarbonInterface
+            ? $date->toDateString()
+            : \Carbon\Carbon::parse($date)->toDateString();
+
+        return $query->whereRaw(self::effectiveDateSql($this->getTable()) . ' = ?', [$dateStr]);
+    }
+
+    /**
+     * Filter orders whose effective transaction date falls between two dates (inclusive).
+     */
+    public function scopeWhereTransactionDateBetween($query, $fromDate, $toDate)
+    {
+        $from = $fromDate instanceof \Carbon\CarbonInterface
+            ? $fromDate->toDateString()
+            : \Carbon\Carbon::parse($fromDate)->toDateString();
+        $to = $toDate instanceof \Carbon\CarbonInterface
+            ? $toDate->toDateString()
+            : \Carbon\Carbon::parse($toDate)->toDateString();
+
+        return $query->whereRaw(self::effectiveDateSql($this->getTable()) . ' BETWEEN ? AND ?', [$from, $to]);
+    }
 
     /**
      * Check if this order has been voided.

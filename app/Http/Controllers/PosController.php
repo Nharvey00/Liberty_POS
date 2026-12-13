@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AppSetting;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Product;
@@ -12,6 +13,8 @@ use App\Models\InventoryMovement;
 use App\Http\Requests\StoreOrderRequest;
 use App\Services\AuditTrailService;
 use App\Services\InventoryLedgerService;
+use App\Services\PosDiscountCalculator;
+use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
@@ -38,8 +41,20 @@ class PosController extends Controller
             });
 
         $products = Product::where('stock_quantity', '>', 0)->orderBy('name')->get();
-        $customers = Customer::orderBy('first_name')->orderBy('last_name')->get();
-        return view('pos.create', compact('products', 'customers'));
+        $tankProducts = $products->filter(fn (Product $p) => $p->isCylinder())->values();
+        $accessoryProducts = $products->filter(fn (Product $p) => $p->isAccessory())->values();
+        $customers = Customer::with('productDiscounts.product')->orderBy('first_name')->orderBy('last_name')->get();
+        $walkinPromoConfig = AppSetting::walkinPromoConfig();
+        $isCashier = !Auth::user()->isManagerOrOwner();
+
+        return view('pos.create', compact(
+            'products',
+            'tankProducts',
+            'accessoryProducts',
+            'customers',
+            'walkinPromoConfig',
+            'isCashier'
+        ));
     }
 
     public function store(StoreOrderRequest $request)
@@ -60,31 +75,40 @@ class PosController extends Controller
             }
 
             // Safely resolve the customer if one was provided
-            $customer = isset($validated['customer_id']) ? Customer::find($validated['customer_id']) : null;
+            $customer = isset($validated['customer_id'])
+                ? Customer::with('productDiscounts')->find($validated['customer_id'])
+                : null;
+            $isCashier = !Auth::user()->isManagerOrOwner();
+            $walkinPromoConfig = AppSetting::walkinPromoConfig();
+            $transactionDate = !empty($validated['transaction_date'])
+                ? Carbon::parse($validated['transaction_date'])->toDateString()
+                : now()->toDateString();
 
-            $order = DB::transaction(function () use ($validated, $customer) {
+            $order = DB::transaction(function () use ($validated, $customer, $isCashier, $walkinPromoConfig, $transactionDate) {
                 AuditTrailService::resetCorrelationId();
                 $correlationId = AuditTrailService::correlationId();
                 $totalAmount = 0;
+                $totalDiscount = 0.0;
+                $appliedTypes = [];
                 $year = date('Y');
                 $auditedItemsSummary = [];
 
-                $effectiveDiscountType = (!empty($validated['discount_type']) && strtolower(trim((string) $validated['discount_type'])) !== 'none')
-                    ? strtolower(trim((string) $validated['discount_type']))
+                $requestedDiscountType = PosDiscountCalculator::normalizeType($validated['discount_type'] ?? null);
+                $requestedDiscountRate = (isset($validated['discount_rate']) && $validated['discount_rate'] !== '' && $validated['discount_rate'] !== null)
+                    ? (float) $validated['discount_rate']
                     : null;
 
                 $order = Order::create([
-                    'customer_id' => $customer ? $customer->id : null,
-                    'user_id' => Auth::id(),
-                    'total_amount' => 0, 
-                    'payment_method' => $validated['payment_method'],
-                    'discount_amount' => ($effectiveDiscountType !== null && isset($validated['discount_amount']) && $validated['discount_amount'] !== '') ? max(0, (float)$validated['discount_amount']) : 0,
-                    'discount_type' => $effectiveDiscountType,
-                    'discount_reference_name' => ($effectiveDiscountType !== null && !empty($validated['discount_reference_name'])) ? $validated['discount_reference_name'] : null,
-                    'discount_reference_id' => ($effectiveDiscountType !== null && !empty($validated['discount_reference_id'])) ? $validated['discount_reference_id'] : null,
-                    'senior_id' => $effectiveDiscountType !== null
-                        ? (!empty($validated['discount_reference_id']) ? $validated['discount_reference_id'] : (!empty($validated['senior_id']) ? $validated['senior_id'] : null))
-                        : null,
+                    'customer_id'             => $customer ? $customer->id : null,
+                    'user_id'                 => Auth::id(),
+                    'total_amount'            => 0,
+                    'payment_method'          => $validated['payment_method'],
+                    'discount_amount'         => 0,
+                    'discount_type'           => null,
+                    'discount_reference_name' => null,
+                    'discount_reference_id'   => null,
+                    'senior_id'               => null,
+                    'transaction_date'        => $transactionDate,
                 ]);
 
                 $invoiceNumber = 'INV-' . $year . '-' . str_pad($order->id, 5, '0', STR_PAD_LEFT);
@@ -155,6 +179,23 @@ class PosController extends Controller
 
                     $totalAmount += $subtotal;
 
+                    $lineDiscountInfo = PosDiscountCalculator::calculateLine(
+                        $product,
+                        $qty,
+                        (float) $subtotal,
+                        $customer,
+                        $requestedDiscountType,
+                        $requestedDiscountRate,
+                        $isCashier,
+                        $walkinPromoConfig
+                    );
+                    $lineDiscountAmount = $lineDiscountInfo['discount_amount'];
+                    $lineDiscountLabel = $lineDiscountInfo['discount_label'];
+                    $totalDiscount += $lineDiscountAmount;
+                    if ($lineDiscountAmount > 0 && $lineDiscountInfo['discount_type'] !== null) {
+                        $appliedTypes[] = $lineDiscountInfo['discount_type'];
+                    }
+
                     OrderItem::create([
                         'order_id'           => $order->id,
                         'product_id'         => $product->id,
@@ -164,6 +205,8 @@ class PosController extends Controller
                         'residual_kg'        => (isset($item['residual_kg']) && $item['residual_kg'] !== '' && is_numeric($item['residual_kg'])) ? (float)$item['residual_kg'] : null,
                         'actual_consumed_kg' => $actualConsumedKg !== null ? (float)$actualConsumedKg : null,
                         'subtotal'           => $subtotal,
+                        'discount_amount'    => $lineDiscountAmount,
+                        'discount_label'     => $lineDiscountLabel,
                     ]);
 
                     InventoryLedgerService::recordMovement($product, [
@@ -184,32 +227,45 @@ class PosController extends Controller
                     ]);
 
                     $auditedItemsSummary[] = [
-                        'product_id'   => $product->id,
-                        'product_name' => $product->name,
-                        'quantity'     => $qty,
-                        'unit_price'   => $effectiveUnitPrice,
-                        'is_swap'      => $isSwap,
-                        'subtotal'     => $subtotal,
-                        'stock_before' => $filledBefore,
-                        'stock_after'  => $filledAfter,
+                        'product_id'      => $product->id,
+                        'product_name'    => $product->name,
+                        'quantity'        => $qty,
+                        'unit_price'      => $effectiveUnitPrice,
+                        'is_swap'         => $isSwap,
+                        'subtotal'        => $subtotal,
+                        'discount_amount' => $lineDiscountAmount,
+                        'discount_label'  => $lineDiscountLabel,
+                        'stock_before'    => $filledBefore,
+                        'stock_after'     => $filledAfter,
                     ];
                 }
 
-                // Calculate final deduction based on discount type and enforce hard floor at ₱0.00
-                $discountType = $order->discount_type ? strtolower($order->discount_type) : null;
-                if ($discountType === null || $discountType === 'none') {
-                    $requestedDiscount = 0.0;
-                } elseif (in_array($discountType, ['senior', 'pwd'], true) && isset($validated['discount_rate']) && $validated['discount_rate'] !== '' && $validated['discount_rate'] !== null) {
-                    $rate = max(0, min(100, (float)$validated['discount_rate']));
-                    $requestedDiscount = round($totalAmount * ($rate / 100), 2);
-                } else {
-                    $requestedDiscount = max(0, (float)($order->discount_amount ?? 0));
-                }
-                $discountAmount = min($requestedDiscount, $totalAmount);
+                // Authoritative order-level discount totals derived strictly from eligible Gasul lines
+                $discountAmount = min(round($totalDiscount, 2), round($totalAmount, 2));
                 $finalTotal = max(0, round($totalAmount - $discountAmount, 2));
+
+                $uniqueAppliedTypes = array_values(array_unique($appliedTypes));
+                $finalDiscountType = $discountAmount > 0 ? ($uniqueAppliedTypes[0] ?? null) : null;
+
+                $refName = null;
+                $refId = null;
+                if ($finalDiscountType !== null && in_array($finalDiscountType, ['senior', 'pwd'], true)) {
+                    if ($customer) {
+                        $refName = $customer->default_discount_ref_name ?: ($validated['discount_reference_name'] ?? null);
+                        $refId = $customer->default_discount_ref_id ?: ($validated['discount_reference_id'] ?? ($validated['senior_id'] ?? null));
+                    } else {
+                        $refName = $validated['discount_reference_name'] ?? null;
+                        $refId = $validated['discount_reference_id'] ?? ($validated['senior_id'] ?? null);
+                    }
+                }
+
                 $order->update([
-                    'discount_amount' => $discountAmount,
-                    'total_amount' => $finalTotal,
+                    'discount_type'           => $finalDiscountType,
+                    'discount_amount'         => $discountAmount,
+                    'discount_reference_name' => $refName,
+                    'discount_reference_id'   => $refId,
+                    'senior_id'               => $refId,
+                    'total_amount'            => $finalTotal,
                 ]);
 
                 if ($order->payment_method === 'Credit') {
@@ -268,6 +324,7 @@ class PosController extends Controller
                         'discount_amount'         => $discountAmount,
                         'discount_reference_name' => $order->discount_reference_name,
                         'discount_reference_id'   => $order->discount_reference_id,
+                        'transaction_date'        => $order->transaction_date?->toDateString(),
                         'total_amount'            => $finalTotal,
                         'items'                   => $auditedItemsSummary,
                     ],

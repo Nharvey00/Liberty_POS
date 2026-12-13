@@ -4,10 +4,37 @@
         <div class="text-[12.5px] text-[#5B6472] mt-[2px]">Register a client for deliveries, walk-ins, or credit tracking</div>
     </x-slot>
 
+    @php
+        $initialProductDiscounts = old('product_discounts', []);
+        if (!is_array($initialProductDiscounts)) {
+            $initialProductDiscounts = [];
+        }
+        $initialProductDiscounts = array_values(array_map(function ($row) {
+            return [
+                'product_id'     => (string) ($row['product_id'] ?? ''),
+                'discount_mode'  => (string) ($row['discount_mode'] ?? 'fixed'),
+                'discount_value' => (string) ($row['discount_value'] ?? ''),
+                'discount_type'  => (string) ($row['discount_type'] ?? ''),
+            ];
+        }, $initialProductDiscounts));
+    @endphp
+
     <form method="POST" action="{{ route('customers.store') }}" data-submit-once
           x-data="{
               discountType: @js(old('default_discount_type', '')),
               discountPct: @js((string) old('default_discount_percentage', '')),
+              productDiscounts: @js($initialProductDiscounts),
+              addProductDiscountRow() {
+                  this.productDiscounts.push({
+                      product_id: '',
+                      discount_mode: 'fixed',
+                      discount_value: '',
+                      discount_type: this.discountType || 'regular'
+                  });
+              },
+              removeProductDiscountRow(index) {
+                  this.productDiscounts.splice(index, 1);
+              },
               onDiscountTypeChange() {
                   // Senior/PWD discounts are a statutory 20%; pre-fill it so the POS never locks a 0% discount
                   if (['senior', 'pwd'].includes(this.discountType) && (this.discountPct === '' || parseFloat(this.discountPct) === 0)) {
@@ -114,7 +141,7 @@
                            class="w-full py-2.5 border border-[#E5E9EF] rounded-lg text-[14px] focus:ring-[#0B3B70] focus:border-[#0B3B70]">
                     <span x-show="['senior', 'pwd'].includes(discountType)" x-cloak style="display: none;" class="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none text-[#5B6472] font-bold text-[14px]">%</span>
                 </div>
-                <span class="text-[11px] text-[#5B6472] mt-1 block" x-text="['senior', 'pwd'].includes(discountType) ? 'Statutory percentage rate deducted from subtotal (0–100%).' : 'Fixed Peso amount deducted per transaction (capped at order subtotal).'"></span>
+                <span class="text-[11px] text-[#5B6472] mt-1 block" x-text="['senior', 'pwd'].includes(discountType) ? 'Statutory percentage rate deducted on Gasul cylinders (0–100%).' : 'Fixed Peso amount deducted per Gasul unit bought (capped at line subtotal).'"></span>
                 @error('default_discount_percentage') <span class="text-[#B5504B] text-[11px] mt-1 block">{{ $message }}</span> @enderror
             </div>
 
@@ -128,6 +155,77 @@
                 <label for="default_discount_ref_id" class="block text-[11.5px] font-semibold text-[#5B6472] mb-1.5">Reference ID Number</label>
                 <input type="text" name="default_discount_ref_id" id="default_discount_ref_id" value="{{ old('default_discount_ref_id') }}" class="w-full px-3 py-2.5 border border-[#E5E9EF] rounded-lg text-[14px] focus:ring-[#0B3B70] focus:border-[#0B3B70]">
                 @error('default_discount_ref_id') <span class="text-[#B5504B] text-[11px] mt-1 block">{{ $message }}</span> @enderror
+            </div>
+
+            <!-- Per-Product Discounts (Gasul Products Only) -->
+            <div class="col-span-2 mt-3 pt-4 border-t border-[#E5E9EF]">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                    <div>
+                        <div class="text-[14px] font-bold text-[#1C2430]">Per-Product Discounts (Gasul Products Only)</div>
+                        <div class="text-[11.5px] text-[#5B6472]">Assign specific per-unit or percentage rates per Gasul tank. Applies strictly to Gasul LPG cylinders only (non-Gasul brands and accessories always receive ₱0.00).</div>
+                    </div>
+                    <button type="button" @click="addProductDiscountRow()" class="rounded-lg px-3 py-1.5 text-[12px] font-bold border border-[#0B3B70] bg-[#E7EEF7] text-[#0B3B70] hover:bg-[#D4E0F0] cursor-pointer">
+                        + Add Gasul Product Discount
+                    </button>
+                </div>
+
+                @if($errors->has('product_discounts') || $errors->has('product_discounts.*'))
+                    <div class="mb-3 bg-[#F7E9E8] border border-[#B5504B] text-[#B5504B] px-3 py-2 rounded-lg text-[12px] font-semibold">
+                        @foreach($errors->get('product_discounts*') as $errGroup)
+                            @foreach((array) $errGroup as $err)
+                                <div>{{ $err }}</div>
+                            @endforeach
+                        @endforeach
+                    </div>
+                @endif
+
+                <div x-show="productDiscounts.length === 0" class="p-4 text-center rounded-xl border border-dashed border-[#E5E9EF] bg-[#F4F6F9] text-[12px] text-[#5B6472]">
+                    No product-specific Gasul discounts configured. Any Gasul cylinder bought will use the fallback Default Discount above (if set).
+                </div>
+
+                <div class="space-y-2.5" x-show="productDiscounts.length > 0" x-cloak>
+                    <template x-for="(row, index) in productDiscounts" :key="index">
+                        <div class="grid grid-cols-1 md:grid-cols-[2fr_1.2fr_1fr_1.1fr_auto] gap-2.5 items-end p-3 rounded-xl border border-[#E5E9EF] bg-[#F4F6F9]">
+                            <div>
+                                <label class="block text-[11px] font-semibold text-[#5B6472] mb-1">Gasul Cylinder Product</label>
+                                <select :name="`product_discounts[${index}][product_id]`" x-model="row.product_id" required class="w-full px-2.5 py-2 border border-[#E5E9EF] rounded-lg text-[13px] bg-white focus:ring-[#0B3B70] focus:border-[#0B3B70]">
+                                    <option value="">-- Select Gasul Product --</option>
+                                    @foreach($gasulProducts as $gp)
+                                        <option value="{{ $gp->id }}">{{ $gp->name }} (₱{{ number_format($gp->price, 2) }})</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-semibold text-[#5B6472] mb-1">Mode</label>
+                                <select :name="`product_discounts[${index}][discount_mode]`" x-model="row.discount_mode" required class="w-full px-2.5 py-2 border border-[#E5E9EF] rounded-lg text-[13px] bg-white focus:ring-[#0B3B70] focus:border-[#0B3B70]">
+                                    <option value="fixed">Fixed (₱ per unit)</option>
+                                    <option value="percentage">Percentage (%)</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-semibold text-[#5B6472] mb-1" x-text="row.discount_mode === 'percentage' ? 'Rate (%)' : 'Amount (₱/unit)'"></label>
+                                <input type="number" step="0.01" min="0" :max="row.discount_mode === 'percentage' ? 100 : null" :name="`product_discounts[${index}][discount_value]`" x-model="row.discount_value" required placeholder="0.00" class="w-full px-2.5 py-2 border border-[#E5E9EF] rounded-lg text-[13px] bg-white focus:ring-[#0B3B70] focus:border-[#0B3B70]">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-semibold text-[#5B6472] mb-1">Category Tag</label>
+                                <select :name="`product_discounts[${index}][discount_type]`" x-model="row.discount_type" class="w-full px-2.5 py-2 border border-[#E5E9EF] rounded-lg text-[13px] bg-white focus:ring-[#0B3B70] focus:border-[#0B3B70]">
+                                    <option value="">Inherit Default</option>
+                                    <option value="regular">Regular</option>
+                                    <option value="tertiary">Tertiary</option>
+                                    <option value="industrial">Industrial</option>
+                                    <option value="promo">Promo</option>
+                                    <option value="senior">Senior</option>
+                                    <option value="pwd">PWD</option>
+                                </select>
+                            </div>
+                            <div>
+                                <button type="button" @click="removeProductDiscountRow(index)" class="px-3 py-2 rounded-lg text-[12px] font-bold border border-[#B5504B] text-[#B5504B] bg-white hover:bg-[#F7E9E8] cursor-pointer">
+                                    Remove
+                                </button>
+                            </div>
+                        </div>
+                    </template>
+                </div>
             </div>
         </div>
 

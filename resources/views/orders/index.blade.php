@@ -78,7 +78,10 @@
                                     <div class="text-[11px] text-[#5B6472] font-normal">{{ $order->invoice_number }}</div>
                                 @endif
                             </td>
-                            <td class="py-3 px-4 text-[13px] border-b border-[#E5E9EF] text-[#5B6472]">{{ $order->created_at->format('M d, Y - h:i A') }}</td>
+                            <td class="py-3 px-4 text-[13px] border-b border-[#E5E9EF] whitespace-nowrap">
+                                <div class="font-bold text-[#1C2430]">{{ ($order->transaction_date ?? $order->created_at)->format('M d, Y') }}</div>
+                                <div class="text-[11px] text-[#5B6472] mt-0.5">Created: {{ $order->created_at->format('M d, Y - h:i A') }}</div>
+                            </td>
                             <td class="py-3 px-4 text-[13px] border-b border-[#E5E9EF] font-semibold">
                                 {{ $order->customer->name ?? 'Walk-in Customer' }}
                                 @if($order->customer && in_array($order->customer->customer_type, ['Coke (Residual)', 'Company']))

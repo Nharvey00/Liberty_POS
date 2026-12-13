@@ -16,8 +16,8 @@ class DashboardController extends Controller
     {
         $today = Carbon::today();
 
-        $todaySalesAmount = Order::valid()->whereDate('created_at', $today)->sum('total_amount');
-        $todayTransactions = Order::valid()->whereDate('created_at', $today)->count();
+        $todaySalesAmount = Order::valid()->whereTransactionDate($today)->sum('total_amount');
+        $todayTransactions = Order::valid()->whereTransactionDate($today)->count();
         
         $lowStockProducts = Product::where('stock_quantity', '<=', 10)->get();
         
@@ -32,7 +32,7 @@ class DashboardController extends Controller
         for ($i = 6; $i >= 0; $i--) {
             $date = Carbon::today()->subDays($i);
             $weeklyLabels[] = $date->format('D'); // Mon, Tue, etc.
-            $weeklyData[] = Order::valid()->whereDate('created_at', $date)->sum('total_amount');
+            $weeklyData[] = Order::valid()->whereTransactionDate($date)->sum('total_amount');
         }
         $weeklyTotal = array_sum($weeklyData);
         $weeklyAvg = $weeklyTotal / 7;
@@ -48,9 +48,9 @@ class DashboardController extends Controller
         for ($i = 5; $i >= 0; $i--) {
             $date = Carbon::today()->startOfMonth()->subMonths($i);
             $monthlyLabels[] = $date->format('M Y'); // Jan 2024, etc.
-            $monthlyData[] = Order::valid()->whereYear('created_at', $date->year)
-                                  ->whereMonth('created_at', $date->month)
-                                  ->sum('total_amount');
+            $monthlyData[] = Order::valid()
+                ->whereTransactionDateBetween($date->copy()->startOfMonth(), $date->copy()->endOfMonth())
+                ->sum('total_amount');
         }
         $monthlyTotal = array_sum($monthlyData);
         $monthlyAvg = $monthlyTotal / 6;
@@ -66,10 +66,10 @@ class DashboardController extends Controller
         for ($i = 3; $i >= 0; $i--) {
             $date = Carbon::today()->firstOfQuarter()->subQuarters($i);
             $quarterlyLabels[] = 'Q' . $date->quarter . ' ' . $date->format('y');
-            $quarterlyData[] = Order::valid()->whereBetween('created_at', [
+            $quarterlyData[] = Order::valid()->whereTransactionDateBetween(
                 $date->copy()->startOfQuarter(),
                 $date->copy()->endOfQuarter()
-            ])->sum('total_amount');
+            )->sum('total_amount');
         }
         $quarterlyTotal = array_sum($quarterlyData);
         $quarterlyAvg = $quarterlyTotal / 4;

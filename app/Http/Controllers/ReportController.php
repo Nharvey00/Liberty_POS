@@ -35,7 +35,7 @@ class ReportController extends Controller
             'items.product' => fn($q) => $q->withTrashed(),
             'user' => fn($q) => $q->withTrashed(),
         ])
-            ->whereBetween('created_at', [Carbon::parse($fromDate)->startOfDay(), Carbon::parse($toDate)->endOfDay()]);
+            ->whereTransactionDateBetween($fromDate, $toDate);
 
         if ($paymentMethod && $paymentMethod !== 'all') {
             $query->whereRaw('LOWER(payment_method) = ?', [strtolower($paymentMethod)]);
@@ -214,9 +214,10 @@ class ReportController extends Controller
                 'senior_id',
                 'total_amount',
                 'status',
+                'transaction_date',
                 'created_at',
             ])
-            ->whereBetween('created_at', [$date->copy()->startOfMonth(), $date->copy()->endOfMonth()])
+            ->whereTransactionDateBetween($date->copy()->startOfMonth(), $date->copy()->endOfMonth())
             ->get();
 
         $discountedOrders = $orders->where('discount_amount', '>', 0);
@@ -303,9 +304,10 @@ class ReportController extends Controller
                 'senior_id',
                 'total_amount',
                 'status',
+                'transaction_date',
                 'created_at',
             ])
-            ->whereBetween('created_at', [$date->copy()->startOfMonth(), $date->copy()->endOfMonth()])
+            ->whereTransactionDateBetween($date->copy()->startOfMonth(), $date->copy()->endOfMonth())
             ->get();
 
         $discountedOrders = $orders->where('discount_amount', '>', 0);
@@ -400,10 +402,7 @@ class ReportController extends Controller
                 'items.product' => fn($q) => $q->withTrashed(),
                 'user' => fn($q) => $q->withTrashed(),
             ])
-            ->whereBetween('created_at', [
-                Carbon::parse($fromDate)->startOfDay(), 
-                Carbon::parse($toDate)->endOfDay()
-            ]);
+            ->whereTransactionDateBetween($fromDate, $toDate);
 
         if ($paymentMethod && $paymentMethod !== 'all') {
             $query->whereRaw('LOWER(payment_method) = ?', [strtolower($paymentMethod)]);
@@ -438,7 +437,8 @@ class ReportController extends Controller
             // Column Headers
             fputcsv($handle, [
                 'Invoice #',
-                'Date & Time',
+                'Date Bought',
+                'Date Created',
                 'Customer Name',
                 'Business Name',
                 'Cashier',
@@ -463,6 +463,7 @@ class ReportController extends Controller
 
                     fputcsv($handle, [
                         $order->invoice_number,
+                        ($order->transaction_date ?? $order->created_at)->format('M d, Y'),
                         $order->created_at->format('M d, Y h:i A'),
                         $customerName,
                         $businessName,

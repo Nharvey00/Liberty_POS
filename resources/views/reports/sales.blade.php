@@ -122,7 +122,10 @@
                                 $vat = $order->total_amount - $vatable;
                             @endphp
                             <tr class="hover:bg-gray-50 transition-colors {{ $order->isVoided() ? 'bg-[#FFF8F8] opacity-75' : '' }} print:border-b print:border-gray-400">
-                                <td class="px-6 py-4 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[13px] text-gray-900 whitespace-nowrap">{{ $order->created_at->format('M d, Y h:i A') }}</td>
+                                <td class="px-6 py-4 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[13px] text-gray-900 whitespace-nowrap">
+                                    <div class="font-bold">{{ ($order->transaction_date ?? $order->created_at)->format('M d, Y') }}</div>
+                                    <div class="text-[11px] text-[#5B6472] print:hidden">Created: {{ $order->created_at->format('M d, Y h:i A') }}</div>
+                                </td>
                                 <td class="px-6 py-4 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[13px] text-gray-900">
                                     {{ $order->invoice_number }}
                                     @if($order->isVoided())

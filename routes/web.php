@@ -18,6 +18,7 @@ use App\Http\Controllers\TankLoanController;
 use App\Http\Controllers\OrderVoidController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\AuditLogController;
+use App\Http\Controllers\DiscountSettingController;
 
 // Public redirect
 Route::redirect('/', '/login');
@@ -113,6 +114,10 @@ Route::middleware(['auth'])->group(function () {
         // Phase 2: Voidable Stock In & Stock Out (Strictly Level 3 Admin Owner Only)
         Route::post('/stock-ins/{stockIn}/void', [StockInController::class, 'void'])->name('stock-ins.void');
         Route::post('/stock-outs/{stockOut}/void', [StockOutController::class, 'void'])->name('stock-outs.void');
+
+        // Batch 1: Walk-In Promo & Discount Settings (Strictly Level 3 Admin Owner Only)
+        Route::get('/settings/discounts', [DiscountSettingController::class, 'edit'])->name('settings.discounts.edit');
+        Route::put('/settings/discounts', [DiscountSettingController::class, 'update'])->name('settings.discounts.update');
     });
 
 });

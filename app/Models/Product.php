@@ -23,7 +23,7 @@ class Product extends Model
         'updated_by',
     ];
 
-    protected $appends = ['is_accessory', 'is_cylinder'];
+    protected $appends = ['is_accessory', 'is_cylinder', 'is_discount_eligible'];
 
     public function isAccessory(): bool
     {
@@ -35,6 +35,18 @@ class Product extends Model
         return !$this->isAccessory();
     }
 
+    public function isGasul(): bool
+    {
+        return stripos((string) $this->name, 'gasul') !== false
+            || stripos((string) $this->sku, 'GSL') !== false
+            || stripos((string) $this->sku, 'GASUL') !== false;
+    }
+
+    public function isDiscountEligible(): bool
+    {
+        return $this->isCylinder() && $this->isGasul();
+    }
+
     public function getIsAccessoryAttribute(): bool
     {
         return $this->isAccessory();
@@ -43,6 +55,11 @@ class Product extends Model
     public function getIsCylinderAttribute(): bool
     {
         return $this->isCylinder();
+    }
+
+    public function getIsDiscountEligibleAttribute(): bool
+    {
+        return $this->isDiscountEligible();
     }
 
     public function orderItems()

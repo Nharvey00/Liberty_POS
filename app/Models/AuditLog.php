@@ -118,6 +118,7 @@ class AuditLog extends Model
         'auth.failed'                          => 'Failed Sign-In Attempt',
         'auth.password_reset'                  => 'Password Reset',
         'audit.exported'                       => 'Audit Trail Exported',
+        'settings.promo_updated'               => 'Walk-In Promo Settings Updated',
     ];
 
     /** Human-readable labels for stored module keys. */
@@ -132,6 +133,7 @@ class AuditLog extends Model
         'users'           => 'Staff Accounts',
         'auth'            => 'Sign-In & Security',
         'audit_trail'     => 'Audit Compliance',
+        'admin'           => 'Administration',
     ];
 
     /** Friendly labels for recorded field keys (fallback: Str::headline). */
@@ -157,6 +159,10 @@ class AuditLog extends Model
         'total_due'              => 'Total Due',
         'billing_period_start'   => 'Billing Period Start',
         'billing_period_end'     => 'Billing Period End',
+        'transaction_date'       => 'Date Bought',
+        'enabled'                => 'Promo Active',
+        'mode'                   => 'Discount Mode',
+        'value'                  => 'Promo Value',
     ];
 
     /** Field keys rendered as Philippine Peso amounts. */
