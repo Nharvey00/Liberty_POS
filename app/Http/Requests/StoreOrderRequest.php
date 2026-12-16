@@ -3,8 +3,10 @@
 namespace App\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
+use App\Models\AppSetting;
 use App\Models\Customer;
 use App\Models\Product;
+use App\Services\PosDiscountCalculator;
 
 class StoreOrderRequest extends FormRequest
 {
@@ -20,6 +22,7 @@ class StoreOrderRequest extends FormRequest
             // Strictly require customer ONLY if paying by Credit
             'customer_id'       => 'required_if:payment_method,Credit|nullable|exists:customers,id',
             'payment_method'    => 'required|in:Cash,Credit',
+            'transaction_date'  => ['nullable', 'date', 'before_or_equal:today'],
             'discount_amount'   => 'nullable|numeric|min:0',
             'discount_rate'     => 'nullable|numeric|min:0|max:100',
             'discount_type'     => 'nullable|in:none,regular,tertiary,industrial,senior,pwd,promo,custom',
@@ -41,7 +44,7 @@ class StoreOrderRequest extends FormRequest
     {
         $validator->after(function ($validator) {
             $customerId = $this->input('customer_id');
-            $customer = $customerId ? Customer::find($customerId) : null;
+            $customer = $customerId ? Customer::with('productDiscounts')->find($customerId) : null;
             $isCokeResidual = $customer && in_array($customer->customer_type, ['Coke (Residual)', 'Company', 'Corporate']);
 
             // Block new Credit (Utang) transactions for missing or inactive credit accounts
@@ -65,6 +68,7 @@ class StoreOrderRequest extends FormRequest
             $branchId = \App\Services\BranchContextService::operationalBranchId(
                 $this->filled('branch_id') ? (int) $this->input('branch_id') : null
             );
+            $cartProducts = [];
 
             foreach ($items as $index => $item) {
                 if (!isset($item['product_id'])) {
@@ -75,6 +79,7 @@ class StoreOrderRequest extends FormRequest
                 if (!$product) {
                     continue;
                 }
+                $cartProducts[] = $product;
 
                 $availableStock = \Illuminate\Support\Facades\Schema::hasTable('branch_inventory')
                     ? (int) \App\Services\BranchInventoryService::getOrCreate($product, $branchId)->stock_quantity
@@ -147,36 +152,66 @@ class StoreOrderRequest extends FormRequest
                 ? strtolower(trim((string) $discountType))
                 : null;
 
-            // Fix #6: Discount cannot exceed the order subtotal
+            // Discount cannot exceed the order subtotal
             $discount = (float)$this->input('discount_amount', 0);
-            if ($discount > 0) {
-                if ($discount > $orderSubtotal) {
-                    $validator->errors()->add(
-                        'discount_amount',
-                        'Discount amount (₱' . number_format($discount, 2) . ') cannot exceed the order subtotal (₱' . number_format($orderSubtotal, 2) . ').'
-                    );
-                }
-                
-                if ($normalizedDiscountType !== null && !$customerId && !in_array($normalizedDiscountType, ['senior', 'pwd'], true)) {
-                    $validator->errors()->add(
-                        'customer_id',
-                        'A registered customer must be selected to apply this discount.'
-                    );
-                }
+            if ($discount > 0 && $discount > $orderSubtotal) {
+                $validator->errors()->add(
+                    'discount_amount',
+                    'Discount amount (₱' . number_format($discount, 2) . ') cannot exceed the order subtotal (₱' . number_format($orderSubtotal, 2) . ').'
+                );
             }
 
-            if (in_array($normalizedDiscountType, ['senior', 'pwd'], true)) {
-                if (empty($this->input('discount_reference_name'))) {
+            if (!$customer) {
+                // Walk-in customers may ONLY use None, Senior Citizen, PWD, or Admin-active Promo
+                if ($normalizedDiscountType !== null && !in_array($normalizedDiscountType, ['senior', 'pwd', 'promo'], true)) {
                     $validator->errors()->add(
-                        'discount_reference_name',
-                        'Senior/PWD Name is required for this discount type.'
+                        'discount_type',
+                        'Walk-in customers are only eligible for None, Senior Citizen, PWD, or active Promo discounts.'
                     );
                 }
-                if (empty($this->input('discount_reference_id'))) {
-                    $validator->errors()->add(
-                        'discount_reference_id',
-                        'ID Number is required for this discount type.'
-                    );
+
+                if ($normalizedDiscountType === 'promo') {
+                    $promoConfig = AppSetting::walkinPromoConfig();
+                    if (!$promoConfig['enabled'] || $promoConfig['value'] <= 0) {
+                        $validator->errors()->add(
+                            'discount_type',
+                            'Walk-in promo discount is currently disabled.'
+                        );
+                    }
+                }
+
+                if (in_array($normalizedDiscountType, ['senior', 'pwd'], true)) {
+                    if (empty($this->input('discount_reference_name'))) {
+                        $validator->errors()->add(
+                            'discount_reference_name',
+                            'Senior/PWD Name is required for this discount type.'
+                        );
+                    }
+                    if (empty($this->input('discount_reference_id'))) {
+                        $validator->errors()->add(
+                            'discount_reference_id',
+                            'ID Number is required for this discount type.'
+                        );
+                    }
+                }
+            } else {
+                // Registered customer: check if any Gasul item in cart resolves to Senior/PWD
+                if (PosDiscountCalculator::customerRequiresSeniorPwdDetails($customer, $cartProducts)) {
+                    $effectiveRefName = trim((string) ($customer->default_discount_ref_name ?: $this->input('discount_reference_name', '')));
+                    $effectiveRefId = trim((string) ($customer->default_discount_ref_id ?: ($this->input('discount_reference_id') ?: $this->input('senior_id', ''))));
+
+                    if ($effectiveRefName === '') {
+                        $validator->errors()->add(
+                            'discount_reference_name',
+                            'Senior/PWD Name is required for this discount type.'
+                        );
+                    }
+                    if ($effectiveRefId === '') {
+                        $validator->errors()->add(
+                            'discount_reference_id',
+                            'ID Number is required for this discount type.'
+                        );
+                    }
                 }
             }
         });
@@ -186,6 +221,7 @@ class StoreOrderRequest extends FormRequest
     {
         return [
             'customer_id.required_if' => 'A registered customer must be selected to process a Credit (Utang) transaction.',
+            'transaction_date.before_or_equal' => 'Date Bought cannot be in the future.',
             'items.required' => 'At least one item must be added to the cart.',
             'items.min' => 'At least one item must be added to the cart.',
             'items.*.quantity.required' => 'Item quantity is required.',

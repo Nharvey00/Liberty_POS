@@ -48,15 +48,19 @@
 
         <div id="table-container">
             <div class="bg-white border border-[#E5E9EF] rounded-[16px] overflow-hidden">
+                <div class="px-5 py-3.5 border-b border-[#E5E9EF] bg-[#F8FAFC] flex items-center justify-between">
+                    <h2 class="font-sans text-[15px] font-bold text-[#1C2430] m-0">User Accounts</h2>
+                    <span class="text-[12px] font-normal text-[#5B6472]">Showing {{ $users->total() }} account(s)</span>
+                </div>
                 <div class="overflow-x-auto -mx-4 md:mx-0 px-4 md:px-0">
                     <table class="w-full border-collapse">
                 <thead>
-                    <tr>
-                        <th class="text-left text-[11.5px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold py-3 px-4 border-b border-[#E5E9EF] whitespace-nowrap">Name</th>
-                        <th class="text-left text-[11.5px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold py-3 px-4 border-b border-[#E5E9EF] whitespace-nowrap">Email / Username</th>
-                        <th class="text-left text-[11.5px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold py-3 px-4 border-b border-[#E5E9EF] whitespace-nowrap">Access Level</th>
-                        <th class="text-left text-[11.5px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold py-3 px-4 border-b border-[#E5E9EF] whitespace-nowrap">Assigned Branch</th>
-                        <th class="text-left text-[11.5px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold py-3 px-4 border-b border-[#E5E9EF] whitespace-nowrap">Status</th>
+                    <tr class="bg-[#F8FAFC]">
+                        <th class="text-left text-[11.5px] uppercase tracking-[0.02em] text-[#1C2430] font-bold py-3 px-4 border-b border-[#E5E9EF] whitespace-nowrap">Name</th>
+                        <th class="text-left text-[11.5px] uppercase tracking-[0.02em] text-[#1C2430] font-bold py-3 px-4 border-b border-[#E5E9EF] whitespace-nowrap">Email / Username</th>
+                        <th class="text-left text-[11.5px] uppercase tracking-[0.02em] text-[#1C2430] font-bold py-3 px-4 border-b border-[#E5E9EF] whitespace-nowrap">Access Level</th>
+                        <th class="text-left text-[11.5px] uppercase tracking-[0.02em] text-[#1C2430] font-bold py-3 px-4 border-b border-[#E5E9EF] whitespace-nowrap">Assigned Branch</th>
+                        <th class="text-left text-[11.5px] uppercase tracking-[0.02em] text-[#1C2430] font-bold py-3 px-4 border-b border-[#E5E9EF] whitespace-nowrap">Status</th>
                         <th class="border-b border-[#E5E9EF]"></th>
                     </tr>
                 </thead>

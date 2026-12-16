@@ -33,7 +33,7 @@ class CashierSalesController extends Controller
 
         $todaySales = Order::where('user_id', Auth::id())
             ->valid()
-            ->whereDate('created_at', \Carbon\Carbon::today())
+            ->whereTransactionDate(\Carbon\Carbon::today())
             ->sum('total_amount');
 
         return view('cashier.sales', compact('orders', 'search', 'todaySales'));

@@ -35,7 +35,7 @@ class Step3IntegrationCheckTest extends TestCase
         $this->owner = User::factory()->create(['role_id' => 3]);
 
         $this->cylinderProduct = Product::create([
-            'name' => '11kg Test Cylinder',
+            'name' => 'Gasul 11kg Test Cylinder',
             'price' => 950.00,
             'new_cylinder_price' => 2200.00,
             'standard_capacity_kg' => 11.00,
@@ -161,13 +161,15 @@ class Step3IntegrationCheckTest extends TestCase
             'first_name' => 'Lolo',
             'last_name' => 'Dela Cruz',
             'customer_type' => 'Household',
+            'default_discount_type' => 'senior',
+            'default_discount_percentage' => 20.00,
         ]);
 
         // Attempt checkout with Senior Citizen discount BUT missing Senior ID -> MUST FAIL
         $responseFailed = $this->actingAs($this->cashier)->post(route('pos.store'), [
             'customer_id' => $customer->id,
             'payment_method' => 'Cash',
-            'discount_amount' => 50,
+            'discount_amount' => 190,
             'discount_type' => 'senior',
             'discount_reference_name' => '', // Empty!
             'discount_reference_id' => '', // Empty!
@@ -182,11 +184,11 @@ class Step3IntegrationCheckTest extends TestCase
 
         $responseFailed->assertSessionHasErrors(['discount_reference_name', 'discount_reference_id']);
 
-        // Attempt checkout with Senior Citizen discount WITH valid Senior details -> MUST SUCCEED
+        // Attempt checkout with Senior Citizen discount WITH valid Senior details -> MUST SUCCEED (20% of 950 = 190)
         $responseSuccess = $this->actingAs($this->cashier)->post(route('pos.store'), [
             'customer_id' => $customer->id,
             'payment_method' => 'Cash',
-            'discount_amount' => 50,
+            'discount_amount' => 190,
             'discount_type' => 'senior',
             'discount_reference_name' => 'Lolo Dela Cruz',
             'discount_reference_id' => 'OSCA-DVO-12345',
@@ -204,7 +206,7 @@ class Step3IntegrationCheckTest extends TestCase
         $this->assertNotNull($order);
         $this->assertEquals('senior', $order->discount_type);
         $this->assertEquals('OSCA-DVO-12345', $order->senior_id);
-        $this->assertEquals(50.00, $order->discount_amount);
+        $this->assertEquals(190.00, (float) $order->discount_amount);
     }
 
     /**
@@ -243,9 +245,10 @@ class Step3IntegrationCheckTest extends TestCase
 
         // 2. Verify column headers
         $this->assertStringContainsString('Invoice #', $content);
-        $this->assertStringContainsString('Subtotal (Vatable)', $content);
-        $this->assertStringContainsString('12% VAT', $content);
-        $this->assertStringContainsString('Total Amount (PHP)', $content);
+        $this->assertStringContainsString('Gross Sales (PHP)', $content);
+        $this->assertStringContainsString('Net Sales / VATable (PHP)', $content);
+        $this->assertStringContainsString('12% BIR VAT (PHP)', $content);
+        $this->assertStringContainsString('Total Payable VAT-Inc. (PHP)', $content);
 
         // 3. Verify order data row
         $this->assertStringContainsString('INV-TEST-99999', $content);

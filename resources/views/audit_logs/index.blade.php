@@ -46,6 +46,17 @@
             @endforeach
         </nav>
 
+        {{-- Validation Error Alert Banner --}}
+        @if ($errors->has('from_date') || $errors->has('to_date'))
+            <div role="alert" class="bg-[#F7E9E8] border border-[#B5504B] text-[#B5504B] px-4 py-3 rounded-lg text-[13px] font-semibold">
+                <ul class="list-disc pl-4 space-y-1">
+                    @foreach (array_merge($errors->get('from_date'), $errors->get('to_date')) as $error)
+                        <li>{{ $error }}</li>
+                    @endforeach
+                </ul>
+            </div>
+        @endif
+
         {{-- Compact Filter Toolbar --}}
         <form x-ref="form" method="GET" action="{{ route('audit-logs.index') }}" role="search" class="flex flex-wrap items-center gap-2.5">
             @if($activeCategory)
@@ -71,10 +82,10 @@
 
             <div class="flex items-center gap-1.5">
                 <label for="audit-from" class="text-[13px] text-[#5B6472]">From</label>
-                <input id="audit-from" type="date" name="from_date" value="{{ request('from_date') }}" onchange="this.form.submit()"
+                <input id="audit-from" type="date" name="from_date" value="{{ old('from_date', request('from_date')) }}" onchange="this.form.submit()"
                        class="py-2 px-3 border border-[#E5E9EF] rounded-lg text-[13px] text-[#1C2430] focus:border-[#0B3B70] focus:ring-[#0B3B70]">
                 <label for="audit-to" class="text-[13px] text-[#5B6472]">to</label>
-                <input id="audit-to" type="date" name="to_date" value="{{ request('to_date') }}" onchange="this.form.submit()"
+                <input id="audit-to" type="date" name="to_date" value="{{ old('to_date', request('to_date')) }}" onchange="this.form.submit()"
                        class="py-2 px-3 border border-[#E5E9EF] rounded-lg text-[13px] text-[#1C2430] focus:border-[#0B3B70] focus:ring-[#0B3B70]">
             </div>
 
@@ -88,15 +99,18 @@
         {{-- Activity Table --}}
         <div id="table-container">
             <div class="bg-white border border-[#E5E9EF] rounded-[16px] overflow-hidden">
+                <div class="px-5 py-3.5 border-b border-[#E5E9EF] bg-[#F8FAFC]">
+                    <h2 class="font-sans text-[15px] font-bold text-[#1C2430] m-0">Audit Trail Activity Log</h2>
+                </div>
                 <div class="overflow-x-auto">
                     <table class="w-full border-collapse">
                         <caption class="sr-only">Audit trail activity, newest first</caption>
                         <thead>
                             <tr class="bg-[#F8FAFC]">
-                                <th scope="col" class="whitespace-nowrap text-left text-[12px] font-semibold text-[#5B6472] py-3 px-5 border-b border-[#E5E9EF]">Date &amp; Time</th>
-                                <th scope="col" class="text-left text-[12px] font-semibold text-[#5B6472] py-3 px-5 border-b border-[#E5E9EF]">Activity</th>
-                                <th scope="col" class="whitespace-nowrap text-left text-[12px] font-semibold text-[#5B6472] py-3 px-5 border-b border-[#E5E9EF]">Performed By</th>
-                                <th scope="col" class="whitespace-nowrap text-left text-[12px] font-semibold text-[#5B6472] py-3 px-5 border-b border-[#E5E9EF]">Reference &amp; Status</th>
+                                <th scope="col" class="whitespace-nowrap text-left text-[12px] font-bold text-[#1C2430] py-3 px-5 border-b border-[#E5E9EF]">Date &amp; Time</th>
+                                <th scope="col" class="text-left text-[12px] font-bold text-[#1C2430] py-3 px-5 border-b border-[#E5E9EF]">Activity</th>
+                                <th scope="col" class="whitespace-nowrap text-left text-[12px] font-bold text-[#1C2430] py-3 px-5 border-b border-[#E5E9EF]">Performed By</th>
+                                <th scope="col" class="whitespace-nowrap text-left text-[12px] font-bold text-[#1C2430] py-3 px-5 border-b border-[#E5E9EF]">Reference &amp; Status</th>
                                 <th scope="col" class="border-b border-[#E5E9EF] py-3 px-5"><span class="sr-only">Actions</span></th>
                             </tr>
                         </thead>
@@ -104,8 +118,8 @@
                             @forelse($auditLogs as $log)
                                 <tr class="hover:bg-[#F8FAFC] transition-colors">
                                     <td class="py-3.5 px-5 border-b border-[#EEF1F5] whitespace-nowrap align-top">
-                                        <div class="text-[13px] font-semibold text-[#1C2430]">{{ $log->created_at?->format('M d, Y') }}</div>
-                                        <div class="text-[12px] text-[#5B6472]">{{ $log->created_at?->format('h:i A') }}</div>
+                                        <div class="text-[13px] font-bold text-[#1C2430]">{{ $log->created_at?->format('M d, Y') }}</div>
+                                        <div class="text-[12px] font-normal text-[#5B6472]">{{ $log->created_at?->format('h:i A') }}</div>
                                     </td>
                                     <td class="py-3.5 px-5 border-b border-[#EEF1F5] align-top">
                                         <div class="text-[13.5px] font-semibold text-[#1C2430]">{{ $log->action_label }}</div>

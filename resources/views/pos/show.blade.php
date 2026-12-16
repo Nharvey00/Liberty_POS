@@ -21,8 +21,12 @@
                 <div class="text-center text-[#5B6472] mb-6 print:text-xs print:font-bold print:text-black print:mb-3">Official Receipt</div>
                 
                 <div class="flex justify-between py-1 border-b border-dashed border-[#E5E9EF] mb-1 print:border-black print:border-dashed print:text-xs print:font-medium print:text-black">
-                    <span class="font-semibold text-[#5B6472] print:text-black print:font-bold">Date</span>
-                    <span class="font-bold print:text-black">{{ $order->created_at->format('M d, Y, h:i A') }}</span>
+                    <span class="font-semibold text-[#5B6472] print:text-black print:font-bold">Date Bought</span>
+                    <span class="font-bold print:text-black">{{ ($order->transaction_date ?? $order->created_at)->format('M d, Y') }}</span>
+                </div>
+                <div class="flex justify-between py-1 border-b border-dashed border-[#E5E9EF] mb-1 print:border-black print:border-dashed print:text-xs print:font-medium print:text-black">
+                    <span class="font-semibold text-[#5B6472] print:text-black print:font-bold">Date Created</span>
+                    <span class="font-medium text-[#5B6472] print:text-black">{{ $order->created_at->format('M d, Y, h:i A') }}</span>
                 </div>
                 @if($order->invoice_number)
                 <div class="flex justify-between py-1 border-b border-dashed border-[#E5E9EF] mb-1 print:border-black print:border-dashed print:text-xs print:font-medium print:text-black">
@@ -72,6 +76,11 @@
                                         @if($item->residual_kg !== null)
                                             <br><span class="text-[11px] font-bold text-[#B4700A] print:text-[10px] print:font-bold print:text-black">
                                                 Res: {{ $item->residual_kg }}kg | Consumed: {{ $item->actual_consumed_kg }}kg
+                                            </span>
+                                        @endif
+                                        @if((float) ($item->discount_amount ?? 0) > 0)
+                                            <br><span class="text-[10.5px] font-semibold text-[#1E8E5A] print:text-[10px] print:text-black">
+                                                Discount: -₱{{ number_format((float) $item->discount_amount, 2) }}@if($item->discount_label) ({{ $item->discount_label }})@endif
                                             </span>
                                         @endif
                                     </td>

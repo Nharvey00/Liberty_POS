@@ -3,13 +3,16 @@
 namespace App\Http\Controllers;
 
 use App\Models\Customer;
+use App\Models\CustomerProductDiscount;
 use App\Models\Order;
+use App\Models\Product;
 use App\Http\Requests\StoreCustomerRequest;
 use App\Http\Requests\UpdateCustomerRequest;
 use App\Services\AuditTrailService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Validator;
 use Carbon\Carbon;
 
 class CustomerController extends Controller
@@ -51,7 +54,9 @@ class CustomerController extends Controller
      */
     public function create()
     {
-        return view('customers.create');
+        $gasulProducts = $this->eligibleGasulProducts();
+
+        return view('customers.create', compact('gasulProducts'));
     }
 
     /**
@@ -59,7 +64,27 @@ class CustomerController extends Controller
      */
     public function store(StoreCustomerRequest $request)
     {
-        $customer = Customer::create($request->validated());
+        $validated = $request->validated();
+        $productDiscounts = $validated['product_discounts'] ?? [];
+        unset($validated['product_discounts']);
+
+        $customer = DB::transaction(function () use ($validated, $productDiscounts) {
+            $customer = Customer::create($validated);
+
+            foreach ($productDiscounts as $row) {
+                CustomerProductDiscount::create([
+                    'customer_id'    => $customer->id,
+                    'product_id'     => (int) $row['product_id'],
+                    'discount_mode'  => strtolower((string) ($row['discount_mode'] ?? 'fixed')),
+                    'discount_value' => round((float) ($row['discount_value'] ?? 0), 2),
+                    'discount_type'  => !empty($row['discount_type']) ? strtolower((string) $row['discount_type']) : null,
+                ]);
+            }
+
+            return $customer;
+        });
+
+        $customer->load('productDiscounts.product');
 
         AuditTrailService::record([
             'module'                => 'customers',
@@ -75,6 +100,12 @@ class CustomerController extends Controller
                 'phone'                       => $customer->phone,
                 'default_discount_type'       => $customer->default_discount_type,
                 'default_discount_percentage' => $customer->default_discount_percentage,
+                'product_discounts'           => $customer->productDiscounts->map(fn ($pd) => [
+                    'product' => $pd->product?->name ?? ('Product #' . $pd->product_id),
+                    'mode'    => $pd->discount_mode,
+                    'value'   => (float) $pd->discount_value,
+                    'type'    => $pd->discount_type,
+                ])->all(),
             ],
             'reason'                => 'New customer profile created',
         ]);
@@ -89,17 +120,38 @@ class CustomerController extends Controller
      */
     public function show(Customer $customer, Request $request)
     {
-        $currentMonth = $request->input('month', now()->format('Y-m'));
+        $validator = Validator::make($request->only(['month']), [
+            'month' => ['nullable', 'date'],
+        ], [
+            'month.date' => 'Month filter must be a valid date.',
+        ]);
+
+        if ($validator->fails()) {
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'message' => $validator->errors()->first(),
+                    'errors'  => $validator->errors(),
+                ], 422);
+            }
+
+            return redirect()
+                ->route('customers.show', $customer)
+                ->withErrors($validator);
+        }
+
+        $currentMonth = $request->input('month') ?: now()->format('Y-m');
         $startOfMonth = Carbon::parse($currentMonth)->startOfMonth();
         $endOfMonth = Carbon::parse($currentMonth)->endOfMonth();
 
         $relations = [
             'orders' => function ($query) use ($startOfMonth, $endOfMonth) {
-                $query->whereBetween('created_at', [$startOfMonth, $endOfMonth])
+                $query->whereTransactionDateBetween($startOfMonth, $endOfMonth)
                       ->with(['items.product', 'user'])
+                      ->orderByRaw(Order::effectiveDateSql('orders') . ' DESC')
                       ->orderBy('created_at', 'desc');
             },
             'creditAccount',
+            'productDiscounts.product',
         ];
 
         if (Schema::hasTable('tank_loans')) {
@@ -115,7 +167,7 @@ class CustomerController extends Controller
             if ($order->isVoided()) {
                 continue;
             }
-            $day = $order->created_at->day;
+            $day = ($order->transaction_date ?? $order->created_at)->day;
             $qty = $order->items->sum('quantity');
             $dailyVolumes[$day] += ($qty > 0 ? (int)$qty : 1);
         }
@@ -124,11 +176,12 @@ class CustomerController extends Controller
         $validOrders = Order::valid()
             ->where('customer_id', $customer->id)
             ->with('items')
+            ->orderByRaw(Order::effectiveDateSql('orders') . ' DESC')
             ->orderBy('created_at', 'desc')
             ->get();
 
         $monthlyBreakdown = $validOrders
-            ->groupBy(fn ($order) => $order->created_at->format('Y-m'))
+            ->groupBy(fn ($order) => ($order->transaction_date ?? $order->created_at)->format('Y-m'))
             ->map(function ($monthOrders, $monthKey) {
                 $totalQty = 0;
                 $grossAmount = 0.0;
@@ -175,12 +228,13 @@ class CustomerController extends Controller
                 'user'          => fn ($q) => $q->withTrashed(),
                 'voidedByUser'  => fn ($q) => $q->withTrashed(),
             ])
+            ->orderByRaw(Order::effectiveDateSql('orders') . ' DESC')
             ->orderBy('created_at', 'desc');
 
-        if ($auditMonth !== 'all' && preg_match('/^\d{4}-\d{2}$/', $auditMonth)) {
+        if ($auditMonth !== 'all' && preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', (string) $auditMonth)) {
             $mStart = Carbon::parse($auditMonth)->startOfMonth();
             $mEnd = Carbon::parse($auditMonth)->endOfMonth();
-            $auditQuery->whereBetween('created_at', [$mStart, $mEnd]);
+            $auditQuery->whereTransactionDateBetween($mStart, $mEnd);
         }
 
         if ($auditPaymentMethod !== 'all' && $auditPaymentMethod !== '') {
@@ -188,6 +242,15 @@ class CustomerController extends Controller
         }
 
         $auditOrders = $auditQuery->get();
+
+        $customerStatements = $customer->creditAccount
+            ? $customer->creditAccount->statements()->orderByDesc('billing_period_end')->orderByDesc('id')->get()
+            : collect();
+        $creditRemainingBalance = $customer->creditAccount
+            ? (float) $customer->creditAccount->remaining_balance
+            : 0.0;
+        $soaFromDate = Carbon::now()->startOfMonth()->toDateString();
+        $soaToDate = Carbon::now()->toDateString();
 
         return view('customers.show', compact(
             'customer',
@@ -198,7 +261,93 @@ class CustomerController extends Controller
             'lifetimeSummary',
             'auditOrders',
             'auditMonth',
-            'auditPaymentMethod'
+            'auditPaymentMethod',
+            'customerStatements',
+            'creditRemainingBalance',
+            'soaFromDate',
+            'soaToDate'
+        ));
+    }
+
+    /**
+     * Display a printable period Statement of Account (SOA) for any customer (Cash & Credit).
+     */
+    public function statement(Customer $customer, Request $request)
+    {
+        $fromInput = $request->input('from_date');
+        $toInput = $request->input('to_date');
+
+        $rules = [
+            'from_date' => ['nullable', 'date'],
+            'to_date'   => (filled($fromInput) && strtotime((string) $fromInput) !== false)
+                ? ['nullable', 'date', 'after_or_equal:from_date']
+                : ['nullable', 'date'],
+        ];
+
+        $validator = Validator::make([
+            'from_date' => $fromInput,
+            'to_date'   => $toInput,
+        ], $rules, [
+            'from_date.date'         => 'From Date must be a valid date.',
+            'to_date.date'           => 'To Date must be a valid date.',
+            'to_date.after_or_equal' => 'To Date must be on or after From Date.',
+        ]);
+
+        if ($validator->fails()) {
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'message' => $validator->errors()->first(),
+                    'errors'  => $validator->errors(),
+                ], 422);
+            }
+
+            return redirect()
+                ->route('customers.show', $customer)
+                ->withErrors($validator);
+        }
+
+        $fromDate = filled($fromInput)
+            ? Carbon::parse($fromInput)->toDateString()
+            : Carbon::now()->startOfMonth()->toDateString();
+        $toDate = filled($toInput)
+            ? Carbon::parse($toInput)->toDateString()
+            : Carbon::now()->toDateString();
+
+        $customer->load('creditAccount');
+
+        $orders = Order::valid()
+            ->where('customer_id', $customer->id)
+            ->whereTransactionDateBetween($fromDate, $toDate)
+            ->with([
+                'items.product' => fn ($q) => $q->withTrashed(),
+                'user'          => fn ($q) => $q->withTrashed(),
+            ])
+            ->orderByRaw(Order::effectiveDateSql('orders') . ' ASC')
+            ->orderBy('id', 'asc')
+            ->get();
+
+        $totalPayable = round((float) $orders->sum('total_amount'), 2);
+        $totalDiscounts = round((float) $orders->sum('discount_amount'), 2);
+        $grossSales = round($totalPayable + $totalDiscounts, 2);
+        $netVatableSales = round($totalPayable / ReportController::BIR_VAT_DIVISOR, 2);
+        $vatAmount = round($totalPayable - $netVatableSales, 2);
+        $cashPaidTotal = round((float) $orders->filter(fn ($o) => strcasecmp((string) $o->payment_method, 'Cash') === 0)->sum('total_amount'), 2);
+        $creditChargedTotal = round((float) $orders->filter(fn ($o) => strcasecmp((string) $o->payment_method, 'Credit') === 0)->sum('total_amount'), 2);
+        $creditRemainingBalance = $customer->creditAccount ? (float) $customer->creditAccount->remaining_balance : 0.0;
+
+        return view('customers.statement', compact(
+            'customer',
+            'orders',
+            'fromDate',
+            'toDate',
+            'grossSales',
+            'totalDiscounts',
+            'totalPayable',
+            'netVatableSales',
+            'vatAmount',
+            'cashPaidTotal',
+            'creditChargedTotal',
+            'creditRemainingBalance'
         ));
     }
 
@@ -207,7 +356,10 @@ class CustomerController extends Controller
      */
     public function edit(Customer $customer)
     {
-        return view('customers.edit', compact('customer'));
+        $customer->load('productDiscounts.product');
+        $gasulProducts = $this->eligibleGasulProducts();
+
+        return view('customers.edit', compact('customer', 'gasulProducts'));
     }
 
     /**
@@ -215,6 +367,8 @@ class CustomerController extends Controller
      */
     public function update(UpdateCustomerRequest $request, Customer $customer)
     {
+        $customer->load('productDiscounts.product');
+
         $beforeValues = [
             'name'                        => $customer->name,
             'business_name'               => $customer->business_name,
@@ -222,10 +376,38 @@ class CustomerController extends Controller
             'phone'                       => $customer->phone,
             'default_discount_type'       => $customer->default_discount_type,
             'default_discount_percentage' => $customer->default_discount_percentage,
+            'product_discounts'           => $customer->productDiscounts->map(fn ($pd) => [
+                'product' => $pd->product?->name ?? ('Product #' . $pd->product_id),
+                'mode'    => $pd->discount_mode,
+                'value'   => (float) $pd->discount_value,
+                'type'    => $pd->discount_type,
+            ])->all(),
         ];
 
-        $customer->update($request->validated());
+        $validated = $request->validated();
+        $productDiscounts = $validated['product_discounts'] ?? [];
+        $shouldSyncProductDiscounts = $request->has('product_discounts') || $request->boolean('sync_product_discounts');
+        unset($validated['product_discounts']);
+
+        DB::transaction(function () use ($customer, $validated, $productDiscounts, $shouldSyncProductDiscounts) {
+            $customer->update($validated);
+
+            if ($shouldSyncProductDiscounts) {
+                $customer->productDiscounts()->delete();
+                foreach ($productDiscounts as $row) {
+                    CustomerProductDiscount::create([
+                        'customer_id'    => $customer->id,
+                        'product_id'     => (int) $row['product_id'],
+                        'discount_mode'  => strtolower((string) ($row['discount_mode'] ?? 'fixed')),
+                        'discount_value' => round((float) ($row['discount_value'] ?? 0), 2),
+                        'discount_type'  => !empty($row['discount_type']) ? strtolower((string) $row['discount_type']) : null,
+                    ]);
+                }
+            }
+        });
+
         $customer->refresh();
+        $customer->load('productDiscounts.product');
 
         AuditTrailService::record([
             'module'                => 'customers',
@@ -242,6 +424,12 @@ class CustomerController extends Controller
                 'phone'                       => $customer->phone,
                 'default_discount_type'       => $customer->default_discount_type,
                 'default_discount_percentage' => $customer->default_discount_percentage,
+                'product_discounts'           => $customer->productDiscounts->map(fn ($pd) => [
+                    'product' => $pd->product?->name ?? ('Product #' . $pd->product_id),
+                    'mode'    => $pd->discount_mode,
+                    'value'   => (float) $pd->discount_value,
+                    'type'    => $pd->discount_type,
+                ])->all(),
             ],
             'reason'                => 'Customer profile details updated',
         ]);
@@ -249,6 +437,17 @@ class CustomerController extends Controller
         return redirect()
             ->route('customers.index')
             ->with('success', 'Customer record updated successfully.');
+    }
+
+    /**
+     * Retrieve active Gasul cylinder products eligible for customer discounts.
+     */
+    private function eligibleGasulProducts()
+    {
+        return Product::orderBy('name')
+            ->get()
+            ->filter(fn (Product $p) => $p->isDiscountEligible())
+            ->values();
     }
 
     /**

@@ -70,18 +70,21 @@
 
         <!-- Table -->
         <div class="bg-white border border-[#E5E9EF] rounded-[16px] overflow-hidden print:border-none print:overflow-visible">
+            <div class="px-6 py-4 border-b border-[#E5E9EF] bg-[#F8FAFC]">
+                <h2 class="font-sans text-[15px] font-bold text-[#1C2430] m-0">Customer Discounts Breakdown</h2>
+            </div>
             <div class="overflow-x-auto print:overflow-visible">
                 <table class="w-full text-left print:text-[11px] print:border print:border-gray-800">
-                    <thead class="bg-gray-50 border-b border-[#E5E9EF] print:border-b print:border-gray-800">
+                    <thead class="bg-[#F8FAFC] border-b border-[#E5E9EF] print:border-b print:border-gray-800">
                         <tr class="print:border-b print:border-gray-400">
-                            <th class="px-6 py-4 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[11.5px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold">Customer Name</th>
-                            <th class="px-6 py-4 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[11.5px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold">Customer Type</th>
-                            <th class="px-6 py-4 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[11.5px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold">Reference Name</th>
-                            <th class="px-6 py-4 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[11.5px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold">ID Number</th>
-                            <th class="px-6 py-4 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[11.5px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold text-center">Times Discounted</th>
-                            <th class="px-6 py-4 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[11.5px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold text-center">Times Loaned</th>
-                            <th class="px-6 py-4 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[11.5px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold text-right">Total Discount</th>
-                            <th class="px-6 py-4 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[11.5px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold">Discount Types</th>
+                            <th class="px-6 py-4 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[11.5px] uppercase tracking-[0.02em] text-[#1C2430] font-bold">Customer Name</th>
+                            <th class="px-6 py-4 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[11.5px] uppercase tracking-[0.02em] text-[#1C2430] font-bold">Customer Type</th>
+                            <th class="px-6 py-4 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[11.5px] uppercase tracking-[0.02em] text-[#1C2430] font-bold">Reference Name</th>
+                            <th class="px-6 py-4 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[11.5px] uppercase tracking-[0.02em] text-[#1C2430] font-bold">ID Number</th>
+                            <th class="px-6 py-4 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[11.5px] uppercase tracking-[0.02em] text-[#1C2430] font-bold text-center">Times Discounted</th>
+                            <th class="px-6 py-4 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[11.5px] uppercase tracking-[0.02em] text-[#1C2430] font-bold text-center">Times Loaned</th>
+                            <th class="px-6 py-4 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[11.5px] uppercase tracking-[0.02em] text-[#1C2430] font-bold text-right">Total Discount</th>
+                            <th class="px-6 py-4 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[11.5px] uppercase tracking-[0.02em] text-[#1C2430] font-bold">Discount Types</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-[#E5E9EF]">

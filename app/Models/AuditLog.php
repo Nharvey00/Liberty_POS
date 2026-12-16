@@ -128,6 +128,9 @@ class AuditLog extends Model
         'auth.failed'                          => 'Failed Sign-In Attempt',
         'auth.password_reset'                  => 'Password Reset',
         'audit.exported'                       => 'Audit Trail Exported',
+        'settings.promo_updated'               => 'Walk-In Promo Settings Updated',
+        'tank_swap.created'                    => 'Tank Swap Recorded',
+        'tank_swap.voided'                     => 'Tank Swap Voided',
     ];
 
     /** Human-readable labels for stored module keys. */
@@ -143,6 +146,7 @@ class AuditLog extends Model
         'users'           => 'Staff Accounts',
         'auth'            => 'Sign-In & Security',
         'audit_trail'     => 'Audit Compliance',
+        'admin'           => 'Administration',
     ];
 
     /** Friendly labels for recorded field keys (fallback: Str::headline). */
@@ -175,6 +179,15 @@ class AuditLog extends Model
         'driver_name'            => 'Driver Name',
         'vehicle_plate'          => 'Vehicle Plate',
         'discrepancy_notes'      => 'Discrepancy Notes',
+        'transaction_date'       => 'Date Bought',
+        'enabled'                => 'Promo Active',
+        'mode'                   => 'Discount Mode',
+        'value'                  => 'Promo Value',
+        'swap_date'              => 'Swap Date',
+        'incoming_product'       => 'Incoming Tank',
+        'incoming_condition'     => 'Incoming Condition',
+        'outgoing_product'       => 'Outgoing Tank',
+        'outgoing_condition'     => 'Outgoing Condition',
     ];
 
     /** Field keys rendered as Philippine Peso amounts. */

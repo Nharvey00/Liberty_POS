@@ -97,17 +97,20 @@
 
         <!-- Loaned Tanks Table -->
         <div class="bg-white border border-[#E5E9EF] rounded-[16px] overflow-hidden">
+            <div class="px-5 py-3.5 border-b border-[#E5E9EF] bg-[#F8FAFC]">
+                <h2 class="font-sans text-[15px] font-bold text-[#1C2430] m-0">Loaned Tanks (Huram) History</h2>
+            </div>
             <div class="overflow-x-auto">
                 <table class="w-full text-left border-collapse">
                     <thead>
-                        <tr>
-                            <th class="text-left text-[11px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold py-3 px-3 border-b border-[#E5E9EF] whitespace-nowrap">Date Borrowed</th>
-                            <th class="text-left text-[11px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold py-3 px-3 border-b border-[#E5E9EF] whitespace-nowrap">Customer</th>
-                            <th class="text-left text-[11px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold py-3 px-3 border-b border-[#E5E9EF] whitespace-nowrap">Tank &amp; Condition</th>
-                            <th class="text-left text-[11px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold py-3 px-3 border-b border-[#E5E9EF] whitespace-nowrap">Qty (Out / Ret / Rem)</th>
-                            <th class="text-left text-[11px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold py-3 px-3 border-b border-[#E5E9EF] whitespace-nowrap">Details / Notes</th>
-                            <th class="text-left text-[11px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold py-3 px-3 border-b border-[#E5E9EF] whitespace-nowrap">Status</th>
-                            <th class="text-right text-[11px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold py-3 px-3 border-b border-[#E5E9EF] whitespace-nowrap">Actions</th>
+                        <tr class="bg-[#F8FAFC]">
+                            <th class="text-left text-[11px] uppercase tracking-[0.02em] text-[#1C2430] font-bold py-3 px-3 border-b border-[#E5E9EF] whitespace-nowrap">Date Borrowed</th>
+                            <th class="text-left text-[11px] uppercase tracking-[0.02em] text-[#1C2430] font-bold py-3 px-3 border-b border-[#E5E9EF] whitespace-nowrap">Customer</th>
+                            <th class="text-left text-[11px] uppercase tracking-[0.02em] text-[#1C2430] font-bold py-3 px-3 border-b border-[#E5E9EF] whitespace-nowrap">Tank &amp; Condition</th>
+                            <th class="text-left text-[11px] uppercase tracking-[0.02em] text-[#1C2430] font-bold py-3 px-3 border-b border-[#E5E9EF] whitespace-nowrap">Qty (Out / Ret / Rem)</th>
+                            <th class="text-left text-[11px] uppercase tracking-[0.02em] text-[#1C2430] font-bold py-3 px-3 border-b border-[#E5E9EF] whitespace-nowrap">Details / Notes</th>
+                            <th class="text-left text-[11px] uppercase tracking-[0.02em] text-[#1C2430] font-bold py-3 px-3 border-b border-[#E5E9EF] whitespace-nowrap">Status</th>
+                            <th class="text-right text-[11px] uppercase tracking-[0.02em] text-[#1C2430] font-bold py-3 px-3 border-b border-[#E5E9EF] whitespace-nowrap">Actions</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -119,8 +122,8 @@
                             @endphp
                             <tr class="hover:bg-[#F4F6F9] transition-colors {{ $isVoided ? 'bg-red-50/40 opacity-75' : '' }}">
                                 <td class="py-3 px-3 border-b border-[#E5E9EF] whitespace-nowrap">
-                                    <div class="text-sm font-medium text-[#1C2430]">{{ $borrowedAt->format('M d, Y') }}</div>
-                                    <div class="text-xs text-gray-500">{{ $borrowedAt->format('h:i A') }}</div>
+                                    <div class="text-sm font-bold text-[#1C2430]">{{ $borrowedAt->format('M d, Y') }}</div>
+                                    <div class="text-xs font-normal text-[#5B6472]">{{ $borrowedAt->format('h:i A') }}</div>
                                 </td>
                                 <td class="py-3 px-3 border-b border-[#E5E9EF] max-w-[160px]">
                                     @if($loan->customer)

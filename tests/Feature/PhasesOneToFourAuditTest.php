@@ -77,9 +77,9 @@ class PhasesOneToFourAuditTest extends TestCase
         ]);
         $badSenior->assertSessionHasErrors('default_discount_percentage');
 
-        // 3. POS Checkout with Fixed Peso discount (Tertiary / Regular / Industrial)
+        // 3. POS Checkout with Fixed Peso discount (Gasul cylinder + Registered Industrial customer)
         $product = Product::create([
-            'name' => '11kg LPG Cylinder',
+            'name' => 'Gasul 11kg LPG Cylinder',
             'price' => 900.00,
             'stock_quantity' => 20,
             'empty_quantity' => 5,
@@ -106,8 +106,16 @@ class PhasesOneToFourAuditTest extends TestCase
         $this->assertEquals(750.00, (float) $orderFixed->total_amount);
 
         // 4. POS Checkout with Senior Percentage discount (20% of 900 = 180, net = 720)
+        $seniorCustomer = Customer::create([
+            'first_name' => 'Lolo',
+            'last_name' => 'Jose',
+            'customer_type' => 'Household',
+            'default_discount_type' => 'senior',
+            'default_discount_percentage' => 20.00,
+        ]);
+
         $posSenior = $this->actingAs($this->cashier)->post(route('pos.store'), [
-            'customer_id' => $industrialCustomer->id,
+            'customer_id' => $seniorCustomer->id,
             'payment_method' => 'Cash',
             'discount_type' => 'senior',
             'discount_rate' => 20,

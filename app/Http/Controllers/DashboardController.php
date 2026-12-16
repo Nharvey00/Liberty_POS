@@ -26,8 +26,8 @@ class DashboardController extends Controller
         $branchOrdersQuery = fn () => Order::valid()
             ->when($activeBranchId !== null, fn ($q) => $q->where('branch_id', $activeBranchId));
 
-        $todaySalesAmount = $branchOrdersQuery()->whereDate('created_at', $today)->sum('total_amount');
-        $todayTransactions = $branchOrdersQuery()->whereDate('created_at', $today)->count();
+        $todaySalesAmount = $branchOrdersQuery()->whereTransactionDate($today)->sum('total_amount');
+        $todayTransactions = $branchOrdersQuery()->whereTransactionDate($today)->count();
         
         $allProducts = Product::orderBy('name')->get();
         BranchInventoryService::hydrateProducts($allProducts, $activeBranchId);
@@ -51,7 +51,7 @@ class DashboardController extends Controller
         for ($i = 6; $i >= 0; $i--) {
             $date = Carbon::today()->subDays($i);
             $weeklyLabels[] = $date->format('D'); // Mon, Tue, etc.
-            $weeklyData[] = $branchOrdersQuery()->whereDate('created_at', $date)->sum('total_amount');
+            $weeklyData[] = $branchOrdersQuery()->whereTransactionDate($date)->sum('total_amount');
         }
         $weeklyTotal = array_sum($weeklyData);
         $weeklyAvg = $weeklyTotal / 7;
@@ -67,9 +67,9 @@ class DashboardController extends Controller
         for ($i = 5; $i >= 0; $i--) {
             $date = Carbon::today()->startOfMonth()->subMonths($i);
             $monthlyLabels[] = $date->format('M Y'); // Jan 2024, etc.
-            $monthlyData[] = $branchOrdersQuery()->whereYear('created_at', $date->year)
-                                  ->whereMonth('created_at', $date->month)
-                                  ->sum('total_amount');
+            $monthlyData[] = $branchOrdersQuery()
+                ->whereTransactionDateBetween($date->copy()->startOfMonth(), $date->copy()->endOfMonth())
+                ->sum('total_amount');
         }
         $monthlyTotal = array_sum($monthlyData);
         $monthlyAvg = $monthlyTotal / 6;
@@ -85,10 +85,10 @@ class DashboardController extends Controller
         for ($i = 3; $i >= 0; $i--) {
             $date = Carbon::today()->firstOfQuarter()->subQuarters($i);
             $quarterlyLabels[] = 'Q' . $date->quarter . ' ' . $date->format('y');
-            $quarterlyData[] = $branchOrdersQuery()->whereBetween('created_at', [
+            $quarterlyData[] = $branchOrdersQuery()->whereTransactionDateBetween(
                 $date->copy()->startOfQuarter(),
                 $date->copy()->endOfQuarter()
-            ])->sum('total_amount');
+            )->sum('total_amount');
         }
         $quarterlyTotal = array_sum($quarterlyData);
         $quarterlyAvg = $quarterlyTotal / 4;

@@ -20,6 +20,8 @@ use App\Http\Controllers\ReportController;
 use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\StockTransferController;
 use App\Http\Controllers\BranchSwitchController;
+use App\Http\Controllers\DiscountSettingController;
+use App\Http\Controllers\TankSwapController;
 
 // Public redirect
 Route::redirect('/', '/login');
@@ -50,6 +52,10 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/pos/checkout', [PosController::class, 'store'])->name('pos.store');
         Route::get('/pos/{order}/receipt', [PosController::class, 'show'])->name('pos.show');
 
+        // Batch 2: Tank Swapping (Accessible by Cashier, Manager, and Owner)
+        Route::get('/tank-swaps', [TankSwapController::class, 'index'])->name('tank-swaps.index');
+        Route::post('/tank-swaps', [TankSwapController::class, 'store'])->name('tank-swaps.store');
+
         // Cashiers retained access to physically receive Utang payments
         Route::get('/credit-accounts/{account}/payments/create', [PaymentController::class, 'create'])->name('payments.create');
         Route::post('/credit-accounts/{account}/payments', [PaymentController::class, 'store'])->name('payments.store');
@@ -68,6 +74,7 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/orders/{order}/void', [OrderVoidController::class, 'store'])->name('orders.void.store');
 
         // Operational Resources
+        Route::get('/customers/{customer}/soa', [CustomerController::class, 'statement'])->name('customers.soa');
         Route::resources([
             'customers' => CustomerController::class,
             'credit-accounts' => CreditAccountController::class,
@@ -124,6 +131,13 @@ Route::middleware(['auth'])->group(function () {
         // Phase 2: Voidable Stock In & Stock Out (Strictly Level 3 Admin Owner Only)
         Route::post('/stock-ins/{stockIn}/void', [StockInController::class, 'void'])->name('stock-ins.void');
         Route::post('/stock-outs/{stockOut}/void', [StockOutController::class, 'void'])->name('stock-outs.void');
+
+        // Batch 1: Walk-In Promo & Discount Settings (Strictly Level 3 Admin Owner Only)
+        Route::get('/settings/discounts', [DiscountSettingController::class, 'edit'])->name('settings.discounts.edit');
+        Route::put('/settings/discounts', [DiscountSettingController::class, 'update'])->name('settings.discounts.update');
+
+        // Batch 2: Voidable Tank Swaps (Strictly Level 3 Admin Owner Only)
+        Route::post('/tank-swaps/{tankSwap}/void', [TankSwapController::class, 'void'])->name('tank-swaps.void');
     });
 
 });

@@ -88,17 +88,20 @@
 
         <!-- Table -->
         <div class="bg-white border border-[#E5E9EF] rounded-[16px] overflow-hidden print:border-none print:overflow-visible">
+            <div class="px-6 py-4 border-b border-[#E5E9EF] bg-[#F8FAFC]">
+                <h2 class="font-sans text-[15px] font-bold text-[#1C2430] m-0">Utang (Credit) Account Balances</h2>
+            </div>
             <div class="overflow-x-auto print:overflow-visible">
                 <table class="w-full text-left print:text-[11px] print:border print:border-gray-800">
-                    <thead class="bg-gray-50 border-b border-[#E5E9EF] print:border-b print:border-gray-800">
+                    <thead class="bg-[#F8FAFC] border-b border-[#E5E9EF] print:border-b print:border-gray-800">
                         <tr class="print:border-b print:border-gray-400">
-                            <th class="px-6 py-4 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[11.5px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold">Customer</th>
-                            <th class="px-6 py-4 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[11.5px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold">Type</th>
-                            <th class="px-6 py-4 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[11.5px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold text-right">Total Charged</th>
-                            <th class="px-6 py-4 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[11.5px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold text-right">Total Paid</th>
-                            <th class="px-6 py-4 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[11.5px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold text-right">Balance</th>
-                            <th class="px-6 py-4 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[11.5px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold">Last Activity</th>
-                            <th class="px-6 py-4 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[11.5px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold text-center">Status</th>
+                            <th class="px-6 py-4 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[11.5px] uppercase tracking-[0.02em] text-[#1C2430] font-bold">Customer</th>
+                            <th class="px-6 py-4 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[11.5px] uppercase tracking-[0.02em] text-[#1C2430] font-bold">Type</th>
+                            <th class="px-6 py-4 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[11.5px] uppercase tracking-[0.02em] text-[#1C2430] font-bold text-right">Total Charged</th>
+                            <th class="px-6 py-4 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[11.5px] uppercase tracking-[0.02em] text-[#1C2430] font-bold text-right">Total Paid</th>
+                            <th class="px-6 py-4 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[11.5px] uppercase tracking-[0.02em] text-[#1C2430] font-bold text-right">Balance</th>
+                            <th class="px-6 py-4 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[11.5px] uppercase tracking-[0.02em] text-[#1C2430] font-bold">Last Activity</th>
+                            <th class="px-6 py-4 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[11.5px] uppercase tracking-[0.02em] text-[#1C2430] font-bold text-center">Status</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-[#E5E9EF]">
@@ -114,7 +117,7 @@
                                 <td class="px-6 py-4 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[13px] text-gray-900 text-right">₱{{ number_format($account->total_charged, 2) }}</td>
                                 <td class="px-6 py-4 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[13px] text-gray-900 text-right">₱{{ number_format($account->total_paid, 2) }}</td>
                                 <td class="px-6 py-4 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[13px] font-bold text-[#B5504B] text-right">₱{{ number_format($account->balance, 2) }}</td>
-                                <td class="px-6 py-4 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[13px] text-gray-900">
+                                <td class="px-6 py-4 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[13px] font-bold text-[#1C2430]">
                                     {{ $account->last_activity ? \Carbon\Carbon::parse($account->last_activity)->format('M d, Y') : '-' }}
                                 </td>
                                 <td class="px-6 py-4 print:px-2 print:py-1.5 print:border-b print:border-gray-400 text-[13px] text-center">

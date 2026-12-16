@@ -24,7 +24,8 @@
             </button>
         </form>
 
-        <a href="{{ route('statements.index') }}" class="rounded-lg px-[15px] py-[8px] text-[13px] font-semibold border border-[#E5E9EF] bg-white text-[#5B6472] hover:bg-[#F4F6F9] print:hidden">← Back to List</a>
+        <a href="{{ route('customers.show', $statement->creditAccount->customer) }}" class="rounded-lg px-[15px] py-[8px] text-[13px] font-semibold border border-[#0B3B70] bg-white text-[#0B3B70] hover:bg-[#E7EEF7] print:hidden">← Customer Profile</a>
+        <a href="{{ route('statements.index') }}" class="rounded-lg px-[15px] py-[8px] text-[13px] font-normal border border-[#E5E9EF] bg-white text-[#5B6472] hover:bg-[#F4F6F9] print:hidden">← Back to List</a>
     </div>
 
     {{-- Printable SOA --}}

@@ -19,6 +19,9 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ReportController extends Controller
 {
+    public const BIR_VAT_RATE = 0.12;
+    public const BIR_VAT_DIVISOR = 1.12;
+
     public function index()
     {
         $activeBranch = BranchContextService::activeBranch();
@@ -42,7 +45,7 @@ class ReportController extends Controller
             'user' => fn($q) => $q->withTrashed(),
         ])
             ->when($activeBranchId !== null, fn ($q) => $q->where('branch_id', $activeBranchId))
-            ->whereBetween('created_at', [Carbon::parse($fromDate)->startOfDay(), Carbon::parse($toDate)->endOfDay()]);
+            ->whereTransactionDateBetween($fromDate, $toDate);
 
         if ($paymentMethod && $paymentMethod !== 'all') {
             $query->whereRaw('LOWER(payment_method) = ?', [strtolower($paymentMethod)]);
@@ -60,13 +63,21 @@ class ReportController extends Controller
 
         $orders = $query->latest()->paginate(15)->withQueryString();
         
-        // Sums and counts strictly exclude voided orders
+        // Sums and counts strictly exclude voided orders (locked 12% BIR VAT)
         $totalsQuery = (clone $query)->excludeVoided();
-        $totalSales = $totalsQuery->sum('total_amount');
-        $totalDiscounts = $totalsQuery->sum('discount_amount');
-        $orderCount = $totalsQuery->count();
-        $totalVatableSale = $totalSales / 1.12;
-        $totalVat = $totalSales - $totalVatableSale;
+        $totalSales = round((float) $totalsQuery->sum('total_amount'), 2);
+        $totalDiscounts = round((float) $totalsQuery->sum('discount_amount'), 2);
+        $totalGrossSales = round($totalSales + $totalDiscounts, 2);
+        $totalVatableSale = round($totalSales / self::BIR_VAT_DIVISOR, 2);
+        $totalVat = round($totalSales - $totalVatableSale, 2);
+        $orderCount = (int) $totalsQuery->count();
+
+        $birVatSample = [
+            'rate_percent'     => 12,
+            'sample_total'     => 1120.00,
+            'sample_net_sales' => 1000.00,
+            'sample_vat'       => 120.00,
+        ];
 
         $cashiers = User::whereIn('role_id', [1, 2, 3])
             ->when($activeBranchId !== null, function ($q) use ($activeBranchId) {
@@ -77,8 +88,9 @@ class ReportController extends Controller
             ->get();
 
         return view('reports.sales', compact(
-            'orders', 'fromDate', 'toDate', 'paymentMethod', 'customerSearch', 
-            'cashierId', 'totalSales', 'totalVat', 'totalDiscounts', 'orderCount', 'cashiers', 'activeBranch'
+            'orders', 'fromDate', 'toDate', 'paymentMethod', 'customerSearch',
+            'cashierId', 'totalGrossSales', 'totalSales', 'totalVat', 'totalVatableSale',
+            'totalDiscounts', 'orderCount', 'birVatSample', 'cashiers', 'activeBranch'
         ));
     }
 
@@ -238,9 +250,10 @@ class ReportController extends Controller
                 'senior_id',
                 'total_amount',
                 'status',
+                'transaction_date',
                 'created_at',
             ])
-            ->whereBetween('created_at', [$date->copy()->startOfMonth(), $date->copy()->endOfMonth()])
+            ->whereTransactionDateBetween($date->copy()->startOfMonth(), $date->copy()->endOfMonth())
             ->get();
 
         $discountedOrders = $orders->where('discount_amount', '>', 0);
@@ -329,9 +342,10 @@ class ReportController extends Controller
                 'senior_id',
                 'total_amount',
                 'status',
+                'transaction_date',
                 'created_at',
             ])
-            ->whereBetween('created_at', [$date->copy()->startOfMonth(), $date->copy()->endOfMonth()])
+            ->whereTransactionDateBetween($date->copy()->startOfMonth(), $date->copy()->endOfMonth())
             ->get();
 
         $discountedOrders = $orders->where('discount_amount', '>', 0);
@@ -428,10 +442,7 @@ class ReportController extends Controller
                 'items.product' => fn($q) => $q->withTrashed(),
                 'user' => fn($q) => $q->withTrashed(),
             ])
-            ->whereBetween('created_at', [
-                Carbon::parse($fromDate)->startOfDay(), 
-                Carbon::parse($toDate)->endOfDay()
-            ]);
+            ->whereTransactionDateBetween($fromDate, $toDate);
 
         if ($paymentMethod && $paymentMethod !== 'all') {
             $query->whereRaw('LOWER(payment_method) = ?', [strtolower($paymentMethod)]);
@@ -465,45 +476,91 @@ class ReportController extends Controller
 
             // Column Headers
             fputcsv($handle, [
+                'Date Bought',
+                'Date Created',
                 'Invoice #',
-                'Date & Time',
-                'Customer Name',
-                'Business Name',
+                'Customer',
                 'Cashier',
                 'Payment Method',
-                'Subtotal (Vatable)',
-                '12% VAT',
-                'Discount Amount',
-                'Total Amount (PHP)',
-                'Status'
+                'Gross Sales (PHP)',
+                'Discount (PHP)',
+                'Net Sales / VATable (PHP)',
+                '12% BIR VAT (PHP)',
+                'Total Payable VAT-Inc. (PHP)',
             ]);
 
-            // Chunk through database rows to ensure flat memory usage
-            $query->latest('id')->chunk(250, function ($orders) use ($handle) {
-                foreach ($orders as $order) {
-                    $vatable = $order->total_amount / 1.12;
-                    $vat = $order->total_amount - $vatable;
+            $sumGross = 0.0;
+            $sumDiscounts = 0.0;
+            $sumNetVatable = 0.0;
+            $sumVat = 0.0;
+            $sumPayable = 0.0;
 
-                    $customerName = $order->customer 
-                        ? trim($order->customer->first_name . ' ' . $order->customer->last_name) 
+            // Chunk through database rows to ensure flat memory usage
+            $query->latest('id')->chunk(250, function ($orders) use ($handle, &$sumGross, &$sumDiscounts, &$sumNetVatable, &$sumVat, &$sumPayable) {
+                foreach ($orders as $order) {
+                    $rowPayable = round((float) $order->total_amount, 2);
+                    $rowDiscount = round((float) ($order->discount_amount ?? 0), 2);
+                    $rowGross = round($rowPayable + $rowDiscount, 2);
+                    $rowNetVatable = round($rowPayable / self::BIR_VAT_DIVISOR, 2);
+                    $rowVat = round($rowPayable - $rowNetVatable, 2);
+
+                    $sumGross += $rowGross;
+                    $sumDiscounts += $rowDiscount;
+                    $sumNetVatable += $rowNetVatable;
+                    $sumVat += $rowVat;
+                    $sumPayable += $rowPayable;
+
+                    $customerName = $order->customer
+                        ? trim($order->customer->first_name . ' ' . $order->customer->last_name)
                         : 'Walk-in Customer';
-                    $businessName = $order->customer?->business_name ?? '—';
+                    if ($order->customer && $order->customer->business_name) {
+                        $customerName .= " ({$order->customer->business_name})";
+                    }
 
                     fputcsv($handle, [
-                        $order->invoice_number,
+                        ($order->transaction_date ?? $order->created_at)->format('M d, Y'),
                         $order->created_at->format('M d, Y h:i A'),
+                        $order->invoice_number,
                         $customerName,
-                        $businessName,
                         $order->user?->name ?? 'N/A',
                         ucfirst($order->payment_method),
-                        number_format($vatable, 2, '.', ''),
-                        number_format($vat, 2, '.', ''),
-                        number_format($order->discount_amount, 2, '.', ''),
-                        number_format($order->total_amount, 2, '.', ''),
-                        ucfirst($order->status),
+                        number_format($rowGross, 2, '.', ''),
+                        number_format($rowDiscount, 2, '.', ''),
+                        number_format($rowNetVatable, 2, '.', ''),
+                        number_format($rowVat, 2, '.', ''),
+                        number_format($rowPayable, 2, '.', ''),
                     ]);
                 }
             });
+
+            // Blank separator + Period Totals + Locked 12% BIR VAT Sample
+            fputcsv($handle, []);
+            fputcsv($handle, [
+                'PERIOD TOTALS',
+                '',
+                '',
+                '',
+                '',
+                '',
+                number_format(round($sumGross, 2), 2, '.', ''),
+                number_format(round($sumDiscounts, 2), 2, '.', ''),
+                number_format(round($sumNetVatable, 2), 2, '.', ''),
+                number_format(round($sumVat, 2), 2, '.', ''),
+                number_format(round($sumPayable, 2), 2, '.', ''),
+            ]);
+            fputcsv($handle, [
+                'BIR 12% VAT SAMPLE (LOCKED)',
+                'Total = Net Sales x 1.12',
+                '',
+                '',
+                '',
+                '',
+                '1120.00',
+                '0.00',
+                '1000.00',
+                '120.00',
+                '1120.00',
+            ]);
 
             fclose($handle);
         }, 200, $headers);

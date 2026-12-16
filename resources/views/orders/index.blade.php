@@ -53,20 +53,24 @@
     <!-- Data Table Card -->
     <div id="table-container">
     <div class="bg-white border border-[#E5E9EF] rounded-[16px] overflow-hidden">
+        <div class="px-5 py-3.5 border-b border-[#E5E9EF] bg-[#F8FAFC] flex items-center justify-between">
+            <h2 class="font-sans text-[15px] font-bold text-[#1C2430] m-0">Sales History</h2>
+            <span class="text-[12px] font-normal text-[#5B6472]">Showing {{ $orders->total() }} transaction(s)</span>
+        </div>
         <div class="overflow-x-auto -mx-4 md:mx-0 px-4 md:px-0">
             <table class="w-full border-collapse">
                 <thead>
-                    <tr>
-                        <th class="whitespace-nowrap text-left text-[11.5px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold py-3 px-4 border-b border-[#E5E9EF]">Order ID</th>
-                        <th class="whitespace-nowrap text-left text-[11.5px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold py-3 px-4 border-b border-[#E5E9EF]">Branch</th>
-                        <th class="whitespace-nowrap text-left text-[11.5px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold py-3 px-4 border-b border-[#E5E9EF]">Date</th>
-                        <th class="whitespace-nowrap text-left text-[11.5px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold py-3 px-4 border-b border-[#E5E9EF]">Customer</th>
-                        <th class="whitespace-nowrap text-left text-[11.5px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold py-3 px-4 border-b border-[#E5E9EF]">Payment</th>
-                        <th class="whitespace-nowrap text-left text-[11.5px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold py-3 px-4 border-b border-[#E5E9EF]">Status</th>
+                    <tr class="bg-[#F8FAFC]">
+                        <th class="whitespace-nowrap text-left text-[11.5px] uppercase tracking-[0.02em] text-[#1C2430] font-bold py-3 px-4 border-b border-[#E5E9EF]">Order ID</th>
+                        <th class="whitespace-nowrap text-left text-[11.5px] uppercase tracking-[0.02em] text-[#1C2430] font-bold py-3 px-4 border-b border-[#E5E9EF]">Branch</th>
+                        <th class="whitespace-nowrap text-left text-[11.5px] uppercase tracking-[0.02em] text-[#1C2430] font-bold py-3 px-4 border-b border-[#E5E9EF]">Date</th>
+                        <th class="whitespace-nowrap text-left text-[11.5px] uppercase tracking-[0.02em] text-[#1C2430] font-bold py-3 px-4 border-b border-[#E5E9EF]">Customer</th>
+                        <th class="whitespace-nowrap text-left text-[11.5px] uppercase tracking-[0.02em] text-[#1C2430] font-bold py-3 px-4 border-b border-[#E5E9EF]">Payment</th>
+                        <th class="whitespace-nowrap text-left text-[11.5px] uppercase tracking-[0.02em] text-[#1C2430] font-bold py-3 px-4 border-b border-[#E5E9EF]">Status</th>
                         @if($status === 'voided')
-                            <th class="whitespace-nowrap text-left text-[11.5px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold py-3 px-4 border-b border-[#E5E9EF]">Void Reason &amp; Approver</th>
+                            <th class="whitespace-nowrap text-left text-[11.5px] uppercase tracking-[0.02em] text-[#1C2430] font-bold py-3 px-4 border-b border-[#E5E9EF]">Void Reason &amp; Approver</th>
                         @endif
-                        <th class="whitespace-nowrap text-right text-[11.5px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold py-3 px-4 border-b border-[#E5E9EF]">Total</th>
+                        <th class="whitespace-nowrap text-right text-[11.5px] uppercase tracking-[0.02em] text-[#1C2430] font-bold py-3 px-4 border-b border-[#E5E9EF]">Total</th>
                         <th class="border-b border-[#E5E9EF]"></th>
                     </tr>
                 </thead>
@@ -84,7 +88,10 @@
                                     {{ $order->branch?->name ?? 'Liberty Branch' }}
                                 </span>
                             </td>
-                            <td class="py-3 px-4 text-[13px] border-b border-[#E5E9EF] text-[#5B6472]">{{ $order->created_at->format('M d, Y - h:i A') }}</td>
+                            <td class="py-3 px-4 text-[13px] border-b border-[#E5E9EF] whitespace-nowrap">
+                                <div class="font-bold text-[#1C2430]">{{ ($order->transaction_date ?? $order->created_at)->format('M d, Y') }}</div>
+                                <div class="text-[11px] font-normal text-[#5B6472] mt-0.5">Created: {{ $order->created_at->format('M d, Y - h:i A') }}</div>
+                            </td>
                             <td class="py-3 px-4 text-[13px] border-b border-[#E5E9EF] font-semibold">
                                 {{ $order->customer->name ?? 'Walk-in Customer' }}
                                 @if($order->customer && in_array($order->customer->customer_type, ['Coke (Residual)', 'Company']))
@@ -125,7 +132,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="{{ $status === 'voided' ? 8 : 7 }}" class="py-8 text-center text-[13px] text-[#5B6472]">
+                            <td colspan="{{ $status === 'voided' ? 9 : 8 }}" class="py-8 text-center text-[13px] text-[#5B6472]">
                                 No transactions found matching your criteria.
                             </td>
                         </tr>

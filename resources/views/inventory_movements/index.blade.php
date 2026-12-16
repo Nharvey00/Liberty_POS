@@ -54,6 +54,17 @@
             @endforeach
         </nav>
 
+        {{-- Validation Error Alert Banner --}}
+        @if ($errors->has('from_date') || $errors->has('to_date'))
+            <div role="alert" class="bg-[#F7E9E8] border border-[#B5504B] text-[#B5504B] px-4 py-3 rounded-lg text-[13px] font-semibold">
+                <ul class="list-disc pl-4 space-y-1">
+                    @foreach (array_merge($errors->get('from_date'), $errors->get('to_date')) as $error)
+                        <li>{{ $error }}</li>
+                    @endforeach
+                </ul>
+            </div>
+        @endif
+
         {{-- Compact Filter Toolbar --}}
         <form x-ref="form" method="GET" action="{{ route('inventory-movements.index') }}" role="search" class="flex flex-wrap items-center gap-2.5">
             @if($activeGroup)
@@ -79,10 +90,10 @@
 
             <div class="flex items-center gap-1.5">
                 <label for="ledger-from" class="text-[13px] text-[#5B6472]">From</label>
-                <input id="ledger-from" type="date" name="from_date" value="{{ request('from_date') }}" onchange="this.form.submit()"
+                <input id="ledger-from" type="date" name="from_date" value="{{ old('from_date', request('from_date')) }}" onchange="this.form.submit()"
                        class="py-2 px-3 border border-[#E5E9EF] rounded-lg text-[13px] text-[#1C2430] focus:border-[#0B3B70] focus:ring-[#0B3B70]">
                 <label for="ledger-to" class="text-[13px] text-[#5B6472]">to</label>
-                <input id="ledger-to" type="date" name="to_date" value="{{ request('to_date') }}" onchange="this.form.submit()"
+                <input id="ledger-to" type="date" name="to_date" value="{{ old('to_date', request('to_date')) }}" onchange="this.form.submit()"
                        class="py-2 px-3 border border-[#E5E9EF] rounded-lg text-[13px] text-[#1C2430] focus:border-[#0B3B70] focus:ring-[#0B3B70]">
             </div>
 
@@ -96,31 +107,34 @@
         {{-- Movements Table --}}
         <div id="table-container">
             <div class="bg-white border border-[#E5E9EF] rounded-[16px] overflow-hidden">
+                <div class="px-5 py-3.5 border-b border-[#E5E9EF] bg-[#F8FAFC]">
+                    <h2 class="font-sans text-[15px] font-bold text-[#1C2430] m-0">Inventory Movement Ledger</h2>
+                </div>
                 <div class="overflow-x-auto">
                     <table class="w-full text-left border-collapse">
                         <caption class="sr-only">Inventory movements, newest first</caption>
                         <thead>
                             <tr class="bg-[#F8FAFC]">
-                                <th scope="col" class="whitespace-nowrap text-left text-[11px] uppercase tracking-[0.02em] font-semibold text-[#5B6472] py-3 px-3 border-b border-[#E5E9EF]">Date &amp; Time</th>
-                                <th scope="col" class="whitespace-nowrap text-left text-[11px] uppercase tracking-[0.02em] font-semibold text-[#5B6472] py-3 px-3 border-b border-[#E5E9EF]">Reference</th>
-                                <th scope="col" class="whitespace-nowrap text-left text-[11px] uppercase tracking-[0.02em] font-semibold text-[#5B6472] py-3 px-3 border-b border-[#E5E9EF]">Product</th>
-                                <th scope="col" class="whitespace-nowrap text-left text-[11px] uppercase tracking-[0.02em] font-semibold text-[#5B6472] py-3 px-2.5 border-b border-[#E5E9EF]">Qty Change</th>
-                                <th scope="col" class="whitespace-nowrap text-left text-[11px] uppercase tracking-[0.02em] font-semibold text-[#5B6472] py-3 px-2.5 border-b border-[#E5E9EF]">Stock (Before → After)</th>
-                                <th scope="col" class="whitespace-nowrap text-left text-[11px] uppercase tracking-[0.02em] font-semibold text-[#5B6472] py-3 px-3 border-b border-[#E5E9EF]">Details / Notes</th>
-                                <th scope="col" class="whitespace-nowrap text-left text-[11px] uppercase tracking-[0.02em] font-semibold text-[#5B6472] py-3 px-3 border-b border-[#E5E9EF]">Recorded By</th>
+                                <th scope="col" class="whitespace-nowrap text-left text-[11px] uppercase tracking-[0.02em] font-bold text-[#1C2430] py-3 px-3 border-b border-[#E5E9EF]">Date &amp; Time</th>
+                                <th scope="col" class="whitespace-nowrap text-left text-[11px] uppercase tracking-[0.02em] font-bold text-[#1C2430] py-3 px-3 border-b border-[#E5E9EF]">Reference</th>
+                                <th scope="col" class="whitespace-nowrap text-left text-[11px] uppercase tracking-[0.02em] font-bold text-[#1C2430] py-3 px-3 border-b border-[#E5E9EF]">Product</th>
+                                <th scope="col" class="whitespace-nowrap text-left text-[11px] uppercase tracking-[0.02em] font-bold text-[#1C2430] py-3 px-2.5 border-b border-[#E5E9EF]">Qty Change</th>
+                                <th scope="col" class="whitespace-nowrap text-left text-[11px] uppercase tracking-[0.02em] font-bold text-[#1C2430] py-3 px-2.5 border-b border-[#E5E9EF]">Stock (Before → After)</th>
+                                <th scope="col" class="whitespace-nowrap text-left text-[11px] uppercase tracking-[0.02em] font-bold text-[#1C2430] py-3 px-3 border-b border-[#E5E9EF]">Details / Notes</th>
+                                <th scope="col" class="whitespace-nowrap text-left text-[11px] uppercase tracking-[0.02em] font-bold text-[#1C2430] py-3 px-3 border-b border-[#E5E9EF]">Recorded By</th>
                             </tr>
                         </thead>
                         <tbody>
                             @forelse($movements as $mv)
                                 @php
                                     $typeLabel = $movementTypes[$mv->movement_type] ?? \Illuminate\Support\Str::headline($mv->movement_type);
-                                    $isPositiveType = in_array($mv->movement_type, ['stock_in', 'initial_stock', 'void_restock', 'return_in'], true);
-                                    $isNegativeType = in_array($mv->movement_type, ['damaged_writeoff', 'expired_writeoff', 'lost_writeoff', 'supplier_return'], true);
+                                    $isPositiveType = in_array($mv->movement_type, ['stock_in', 'initial_stock', 'void_restock', 'return_in', 'tank_swap_in'], true);
+                                    $isNegativeType = in_array($mv->movement_type, ['damaged_writeoff', 'expired_writeoff', 'lost_writeoff', 'supplier_return', 'tank_swap_out'], true);
                                 @endphp
                                 <tr class="hover:bg-[#F8FAFC] transition-colors">
                                     <td class="py-3 px-3 border-b border-[#EEF1F5] whitespace-nowrap align-top">
-                                        <div class="text-sm font-medium text-[#1C2430]">{{ $mv->created_at?->format('M d, Y') }}</div>
-                                        <div class="text-xs text-gray-500">{{ $mv->created_at?->format('h:i A') }}</div>
+                                        <div class="text-sm font-bold text-[#1C2430]">{{ $mv->created_at?->format('M d, Y') }}</div>
+                                        <div class="text-xs font-normal text-[#5B6472]">{{ $mv->created_at?->format('h:i A') }}</div>
                                     </td>
                                     <td class="py-3 px-3 border-b border-[#EEF1F5] whitespace-nowrap align-top">
                                         <div class="text-sm font-semibold text-[#0B3B70] mb-1 truncate max-w-[140px]">

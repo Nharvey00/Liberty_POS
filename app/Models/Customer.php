@@ -97,6 +97,11 @@ class Customer extends Model
         return $this->hasMany(Order::class);
     }
 
+    public function productDiscounts()
+    {
+        return $this->hasMany(CustomerProductDiscount::class);
+    }
+
     public function scopeSearch($query, $search)
     {
         if (!$search) {

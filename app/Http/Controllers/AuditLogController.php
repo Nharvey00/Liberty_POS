@@ -12,6 +12,7 @@ use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class AuditLogController extends Controller
@@ -20,11 +21,11 @@ class AuditLogController extends Controller
      * One-click category tabs for the Audit Trail (maps a tab to one or more stored modules).
      */
     public const AUDIT_CATEGORIES = [
-        'sales'     => ['label' => 'Sales',                  'modules' => ['sales']],
-        'inventory' => ['label' => 'Inventory & Transfers',  'modules' => ['inventory', 'transfers']],
-        'products'  => ['label' => 'Products',               'modules' => ['products']],
-        'credit'    => ['label' => 'Customers & Credit',     'modules' => ['credit_accounts', 'payments', 'statements', 'customers']],
-        'admin'     => ['label' => 'Admin & Security',       'modules' => ['users', 'auth', 'audit_trail']],
+        'sales'     => ['label' => 'Sales',                 'modules' => ['sales']],
+        'inventory' => ['label' => 'Inventory & Transfers', 'modules' => ['inventory', 'transfers']],
+        'products'  => ['label' => 'Products',              'modules' => ['products']],
+        'credit'    => ['label' => 'Customers & Credit',    'modules' => ['credit_accounts', 'payments', 'statements', 'customers']],
+        'admin'     => ['label' => 'Admin & Security',      'modules' => ['users', 'auth', 'audit_trail', 'admin']],
     ];
 
     /**
@@ -37,6 +38,11 @@ class AuditLogController extends Controller
             InventoryMovement::TYPE_TRANSFER_OUT,
             InventoryMovement::TYPE_TRANSFER_IN,
             InventoryMovement::TYPE_TRANSFER_CANCELLED,
+        ]],
+        'swaps'      => ['label' => 'Tank Swaps',      'types' => [
+            InventoryMovement::TYPE_TANK_SWAP_IN,
+            InventoryMovement::TYPE_TANK_SWAP_OUT,
+            InventoryMovement::TYPE_TANK_SWAP_VOID,
         ]],
         'restocks'   => ['label' => 'Void Restocks',   'types' => [InventoryMovement::TYPE_VOID_RESTOCK, InventoryMovement::TYPE_CUSTOMER_RETURN]],
         'write_offs' => ['label' => 'Write-Offs & Adjustments', 'types' => [
@@ -53,6 +59,11 @@ class AuditLogController extends Controller
      */
     public function index(Request $request)
     {
+        $validator = $this->validateDateFilters($request);
+        if ($validator->fails()) {
+            return $this->dateFilterErrorResponse($request, $validator, 'audit-logs.index');
+        }
+
         $query = $this->buildFilteredAuditQuery($request);
 
         $auditLogs = (clone $query)
@@ -118,8 +129,13 @@ class AuditLogController extends Controller
     /**
      * Export filtered audit trail records as a UTF-8 BOM CSV file and log the export action.
      */
-    public function export(Request $request): StreamedResponse
+    public function export(Request $request)
     {
+        $validator = $this->validateDateFilters($request);
+        if ($validator->fails()) {
+            return $this->dateFilterErrorResponse($request, $validator, 'audit-logs.index');
+        }
+
         $query = $this->buildFilteredAuditQuery($request);
 
         AuditTrailService::record([
@@ -212,6 +228,11 @@ class AuditLogController extends Controller
      */
     public function inventoryMovements(Request $request)
     {
+        $validator = $this->validateDateFilters($request);
+        if ($validator->fails()) {
+            return $this->dateFilterErrorResponse($request, $validator, 'inventory-movements.index');
+        }
+
         $fromDate     = $request->input('from_date', $request->input('start_date'));
         $toDate       = $request->input('to_date', $request->input('end_date'));
         $productId    = $request->input('product_id');
@@ -292,6 +313,9 @@ class AuditLogController extends Controller
             InventoryMovement::TYPE_TRANSFER_OUT       => 'Inter-Branch Transfer (Dispatched Out)',
             InventoryMovement::TYPE_TRANSFER_IN        => 'Inter-Branch Transfer (Received In)',
             InventoryMovement::TYPE_TRANSFER_CANCELLED => 'Cancelled Transfer Restock',
+            InventoryMovement::TYPE_TANK_SWAP_IN       => 'Tank Swap (In)',
+            InventoryMovement::TYPE_TANK_SWAP_OUT      => 'Tank Swap (Out)',
+            InventoryMovement::TYPE_TANK_SWAP_VOID     => 'Tank Swap Void Reversal',
         ];
 
         $hasActiveFilters = collect($request->only(['search', 'product_id', 'from_date', 'to_date', 'user_id', 'movement_type']))
@@ -391,5 +415,50 @@ class AuditLogController extends Controller
         }
 
         return $query;
+    }
+
+    /**
+     * Validate audit and inventory ledger date filters (D-01 & D-02).
+     */
+    private function validateDateFilters(Request $request): \Illuminate\Validation\Validator
+    {
+        $fromDate = $request->input('from_date', $request->input('start_date'));
+        $toDate   = $request->input('to_date', $request->input('end_date'));
+
+        $rules = [
+            'from_date' => ['nullable', 'date'],
+            'to_date'   => (filled($fromDate) && strtotime((string) $fromDate) !== false)
+                ? ['nullable', 'date', 'after_or_equal:from_date']
+                : ['nullable', 'date'],
+        ];
+
+        $messages = [
+            'from_date.date'         => 'Start date must be a valid date.',
+            'to_date.date'           => 'End date must be a valid date.',
+            'to_date.after_or_equal' => 'End date must be on or after the start date.',
+        ];
+
+        return Validator::make([
+            'from_date' => $fromDate,
+            'to_date'   => $toDate,
+        ], $rules, $messages);
+    }
+
+    /**
+     * Return a clean validation error response for malformed or inverted date filters.
+     */
+    private function dateFilterErrorResponse(Request $request, \Illuminate\Validation\Validator $validator, string $routeName)
+    {
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => $validator->errors()->first(),
+                'errors'  => $validator->errors(),
+            ], 422);
+        }
+
+        return redirect()
+            ->route($routeName, $request->except(['from_date', 'to_date', 'start_date', 'end_date', 'page']))
+            ->withErrors($validator)
+            ->withInput();
     }
 }

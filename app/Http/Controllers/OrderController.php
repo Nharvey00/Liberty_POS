@@ -70,6 +70,8 @@ class OrderController extends Controller
         $search = $request->query('search');
         $activeBranchId = BranchContextService::activeBranchId();
         $activeBranch = BranchContextService::activeBranch();
+        $fromDate = $request->query('from_date');
+        $toDate = $request->query('to_date');
 
         $baseBranchQuery = Order::query()
             ->when($activeBranchId !== null, fn ($q) => $q->where('branch_id', $activeBranchId));
@@ -82,6 +84,14 @@ class OrderController extends Controller
             $query->where('status', 'voided');
         } elseif ($status === 'completed') {
             $query->where('status', 'completed');
+        }
+
+        if ($fromDate && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $fromDate)) {
+            $query->whereRaw(Order::effectiveDateSql('orders') . ' >= ?', [$fromDate]);
+        }
+
+        if ($toDate && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $toDate)) {
+            $query->whereRaw(Order::effectiveDateSql('orders') . ' <= ?', [$toDate]);
         }
 
         if ($search) {
@@ -103,7 +113,7 @@ class OrderController extends Controller
         $completedCount = (clone $baseBranchQuery)->where('status', 'completed')->count();
         $voidedCount = (clone $baseBranchQuery)->where('status', 'voided')->count();
 
-        return view('orders.index', compact('orders', 'status', 'search', 'totalCount', 'completedCount', 'voidedCount', 'activeBranch'));
+        return view('orders.index', compact('orders', 'status', 'search', 'fromDate', 'toDate', 'totalCount', 'completedCount', 'voidedCount', 'activeBranch'));
     }
 
     public function show(Order $order)
