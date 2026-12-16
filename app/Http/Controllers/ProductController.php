@@ -3,11 +3,14 @@
 namespace App\Http\Controllers;
 
 use App\Models\Product;
+use App\Models\Branch;
 use App\Models\AuditLog;
 use App\Models\InventoryMovement;
 use App\Http\Requests\StoreProductRequest;
 use App\Http\Requests\UpdateProductRequest;
 use App\Services\AuditTrailService;
+use App\Services\BranchContextService;
+use App\Services\BranchInventoryService;
 use App\Services\InventoryLedgerService;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -85,17 +88,39 @@ class ProductController extends Controller
 
         $products = (clone $baseQuery)->paginate(15)->withQueryString();
 
-        return view('products.index', compact('products', 'tankProducts', 'accessoryProducts', 'search'));
+        $activeBranchId = BranchContextService::activeBranchId();
+        $activeBranch = BranchContextService::activeBranch();
+        $isConsolidated = BranchContextService::isConsolidated();
+
+        BranchInventoryService::hydrateProducts($tankProducts, $activeBranchId);
+        BranchInventoryService::hydrateProducts($accessoryProducts, $activeBranchId);
+        BranchInventoryService::hydrateProducts($products, $activeBranchId);
+
+        return view('products.index', compact(
+            'products',
+            'tankProducts',
+            'accessoryProducts',
+            'search',
+            'activeBranch',
+            'isConsolidated'
+        ));
     }
 
     public function create()
     {
-        return view('products.create');
+        $activeBranch = BranchContextService::operationalBranch();
+        $branches = BranchContextService::allActiveBranches();
+        return view('products.create', compact('activeBranch', 'branches'));
     }
 
     public function store(StoreProductRequest $request)
     {
         $validated = $request->validated();
+        $branchId = BranchContextService::operationalBranchId(
+            !empty($validated['branch_id']) ? (int) $validated['branch_id'] : null
+        );
+        unset($validated['branch_id']);
+
         $isAccessory = ($validated['ui_product_type'] ?? null) === 'accessory';
         unset($validated['ui_product_type']);
         
@@ -108,23 +133,28 @@ class ProductController extends Controller
         $validated['created_by'] = Auth::id();
         $validated['updated_by'] = Auth::id();
 
-        DB::transaction(function () use ($validated) {
+        DB::transaction(function () use ($validated, $branchId) {
             AuditTrailService::resetCorrelationId();
             $correlationId = AuditTrailService::correlationId();
 
-            $product = Product::create($validated);
+            $initialFilled = (int) $validated['stock_quantity'];
+            $initialEmpty  = (int) $validated['empty_quantity'];
+
+            $product = Product::withoutEvents(fn () => Product::create($validated));
+            BranchInventoryService::initializeForProduct($product, $branchId);
             $referenceNo = $product->sku ?: ('PRD-' . str_pad((string) $product->id, 4, '0', STR_PAD_LEFT));
 
-            if ($product->stock_quantity > 0 || $product->empty_quantity > 0) {
+            if ($initialFilled > 0 || $initialEmpty > 0) {
                 InventoryLedgerService::recordMovement($product, [
+                    'branch_id'         => $branchId,
                     'reference_no'      => $referenceNo,
                     'movement_type'     => InventoryMovement::TYPE_INITIAL_STOCK,
                     'filled_qty_before' => 0,
-                    'filled_qty_change' => (int) $product->stock_quantity,
-                    'filled_qty_after'  => (int) $product->stock_quantity,
+                    'filled_qty_change' => $initialFilled,
+                    'filled_qty_after'  => $initialFilled,
                     'empty_qty_before'  => 0,
-                    'empty_qty_change'  => (int) $product->empty_quantity,
-                    'empty_qty_after'   => (int) $product->empty_quantity,
+                    'empty_qty_change'  => $initialEmpty,
+                    'empty_qty_after'   => $initialEmpty,
                     'unit_cost'         => $product->cost_price,
                     'unit_price'        => $product->price,
                     'source_type'       => 'Product',
@@ -137,6 +167,7 @@ class ProductController extends Controller
 
             AuditTrailService::record([
                 'correlation_id'        => $correlationId,
+                'branch_id'             => $branchId,
                 'module'                => 'products',
                 'action'                => 'product.created',
                 'entity_type'           => 'Product',
@@ -150,8 +181,8 @@ class ProductController extends Controller
                     'cost_price'           => (float) $product->cost_price,
                     'new_cylinder_price'   => $product->new_cylinder_price !== null ? (float) $product->new_cylinder_price : null,
                     'standard_capacity_kg' => $product->standard_capacity_kg !== null ? (float) $product->standard_capacity_kg : null,
-                    'stock_quantity'       => (int) $product->stock_quantity,
-                    'empty_quantity'       => (int) $product->empty_quantity,
+                    'stock_quantity'       => $initialFilled,
+                    'empty_quantity'       => $initialEmpty,
                     'reorder_level'        => (int) $product->reorder_level,
                 ],
                 'reason'                => 'New product registered in catalog',
@@ -163,11 +194,35 @@ class ProductController extends Controller
 
     public function show(Product $product)
     {
+        $activeBranchId = BranchContextService::activeBranchId();
+        $activeBranch = BranchContextService::activeBranch();
+        $isConsolidated = BranchContextService::isConsolidated();
+
         $product->load([
-            'stockIns' => function ($query) { $query->with('user')->latest()->take(10); }, 
-            'stockOuts' => function ($query) { $query->with('user')->latest()->take(10); },
-            'inventoryMovements' => function ($query) { $query->with(['user', 'approver'])->latest()->take(25); },
+            'branchInventories.branch',
+            'stockIns' => function ($query) use ($activeBranchId) {
+                $query->with(['user', 'branch'])
+                    ->when($activeBranchId !== null, fn ($q) => $q->where('branch_id', $activeBranchId))
+                    ->latest()
+                    ->take(10);
+            }, 
+            'stockOuts' => function ($query) use ($activeBranchId) {
+                $query->with(['user', 'branch'])
+                    ->when($activeBranchId !== null, fn ($q) => $q->where('branch_id', $activeBranchId))
+                    ->latest()
+                    ->take(10);
+            },
+            'inventoryMovements' => function ($query) use ($activeBranchId) {
+                $query->with(['user', 'approver', 'branch'])
+                    ->when($activeBranchId !== null, fn ($q) => $q->where('branch_id', $activeBranchId))
+                    ->latest()
+                    ->take(25);
+            },
         ]);
+
+        if ($activeBranchId !== null) {
+            BranchInventoryService::hydrateProducts(collect([$product]), $activeBranchId);
+        }
 
         $productAuditLogs = AuditLog::where('entity_type', 'Product')
             ->where('entity_id', (string) $product->id)
@@ -175,7 +230,7 @@ class ProductController extends Controller
             ->take(20)
             ->get();
 
-        return view('products.show', compact('product', 'productAuditLogs'));
+        return view('products.show', compact('product', 'productAuditLogs', 'activeBranch', 'isConsolidated'));
     }
 
     public function edit(Product $product)

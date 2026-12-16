@@ -3,12 +3,15 @@
 namespace App\Http\Controllers;
 
 use App\Models\StockIn;
+use App\Models\Branch;
 use App\Models\Product;
 use App\Models\TankLoan;
 use App\Models\TankLoanReturn;
 use App\Models\InventoryMovement;
 use App\Http\Requests\StoreStockInRequest;
 use App\Services\AuditTrailService;
+use App\Services\BranchContextService;
+use App\Services\BranchInventoryService;
 use App\Services\InventoryLedgerService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -21,7 +24,12 @@ class StockInController extends Controller
     public function index(Request $request)
     {
         $search = $request->query('search');
-        $query = StockIn::with(['product', 'user', 'approver', 'voidedByUser', 'tankLoanReturn.tankLoan.customer'])->latest();
+        $activeBranchId = BranchContextService::activeBranchId();
+        $activeBranch = BranchContextService::activeBranch();
+
+        $query = StockIn::with(['branch', 'product', 'user', 'approver', 'voidedByUser', 'tankLoanReturn.tankLoan.customer'])
+            ->when($activeBranchId !== null, fn ($q) => $q->where('branch_id', $activeBranchId))
+            ->latest();
 
         if ($search) {
             $like = DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
@@ -36,18 +44,28 @@ class StockInController extends Controller
         }
 
         $stockIns = $query->paginate(15)->withQueryString();
-        return view('stock_ins.index', compact('stockIns', 'search'));
+        return view('stock_ins.index', compact('stockIns', 'search', 'activeBranch'));
     }
 
-    public function create()
+    public function create(Request $request)
     {
+        $activeBranch = BranchContextService::operationalBranch(
+            $request->filled('branch_id') ? (int) $request->query('branch_id') : null
+        );
         $products = Product::orderBy('name')->get();
-        return view('stock_ins.create', compact('products'));
+        BranchInventoryService::hydrateProducts($products, $activeBranch?->id);
+        $branches = BranchContextService::allActiveBranches();
+
+        return view('stock_ins.create', compact('products', 'activeBranch', 'branches'));
     }
 
     public function store(StoreStockInRequest $request)
     {
         $validated = $request->validated();
+        $branchId = BranchContextService::operationalBranchId(
+            !empty($validated['branch_id']) ? (int) $validated['branch_id'] : null
+        );
+        $branch = Branch::find($branchId);
 
         $items = isset($validated['items']) && is_array($validated['items'])
             ? $validated['items']
@@ -60,19 +78,21 @@ class StockInController extends Controller
                 'unit_cost'             => $validated['unit_cost'] ?? null,
             ]];
 
-        DB::transaction(function () use ($validated, $items) {
+        DB::transaction(function () use ($validated, $items, $branchId, $branch) {
             AuditTrailService::resetCorrelationId();
             $correlationId = AuditTrailService::correlationId();
 
-            // Lock all involved products in deterministic ascending ID order to prevent deadlocks
+            // Lock all involved products and branch inventory rows in deterministic ascending ID order
             $productIds = collect($items)->pluck('product_id')->unique()->sort()->values();
             Product::whereIn('id', $productIds)->orderBy('id')->lockForUpdate()->get();
+            BranchInventoryService::lockManyInOrder($productIds, $branchId);
 
             $sharedReferenceNo = !empty($validated['reference_no']) ? trim($validated['reference_no']) : null;
             $batchReferenceNo  = $sharedReferenceNo;
 
             foreach ($items as $index => $itemData) {
                 $product = Product::lockForUpdate()->findOrFail($itemData['product_id']);
+                $branchInv = BranchInventoryService::lockForUpdate($product, $branchId);
 
                 $quantityReceived = (isset($itemData['quantity_received']) && $itemData['quantity_received'] !== '') ? (int) $itemData['quantity_received'] : 0;
                 $emptyReceivedQty = $product->isAccessory()
@@ -85,16 +105,16 @@ class StockInController extends Controller
                     ? 0
                     : ((isset($itemData['empty_returned_qty']) && $itemData['empty_returned_qty'] !== '') ? (int) $itemData['empty_returned_qty'] : 0);
 
-                // Security: Prevent returning more empty shells than exist (accounting for empty shells received in the same row)
-                if ($emptyReturnedQty > 0 && ($product->empty_quantity + $emptyReceivedQty) < $emptyReturnedQty) {
+                // Security: Prevent returning more empty shells than exist at this branch
+                if ($emptyReturnedQty > 0 && ((int) $branchInv->empty_quantity + $emptyReceivedQty) < $emptyReturnedQty) {
                     $errorKey = isset($validated['items']) ? "items.{$index}.empty_returned_qty" : 'empty_returned_qty';
                     throw ValidationException::withMessages([
-                        $errorKey => "Cannot return more empty shells for '{$product->name}' than are currently in stock."
+                        $errorKey => "Cannot return more empty shells for '{$product->name}' than are currently in stock at " . ($branch?->name ?? 'this branch') . "."
                     ]);
                 }
 
-                $filledBefore = (int) $product->stock_quantity;
-                $emptyBefore  = (int) $product->empty_quantity;
+                $filledBefore = (int) $branchInv->stock_quantity;
+                $emptyBefore  = (int) $branchInv->empty_quantity;
                 $filledAfter  = $filledBefore + $quantityReceived;
                 $emptyAfter   = $emptyBefore + $emptyReceivedQty - $emptyReturnedQty;
 
@@ -103,8 +123,9 @@ class StockInController extends Controller
                     ? (float) $rawUnitCost
                     : ($product->cost_price ?? null);
 
-                // 1. Log the StockIn record with before/after snapshots and actor identity
+                // 1. Log the StockIn record with branch_id, before/after snapshots and actor identity
                 $stockInPayload = [
+                    'branch_id'             => $branchId,
                     'product_id'            => $product->id,
                     'user_id'               => Auth::id(),
                     'approved_by'           => Auth::id(),
@@ -125,21 +146,22 @@ class StockInController extends Controller
 
                 // Auto-number from the first committed row ID so all items in the same delivery share the batch reference
                 if ($batchReferenceNo === null) {
-                    $batchReferenceNo = 'SI-' . date('Ymd') . '-' . str_pad((string) $stockIn->id, 4, '0', STR_PAD_LEFT);
+                    $prefix = $branch ? ('SI-' . $branch->code . '-') : 'SI-';
+                    $batchReferenceNo = $prefix . date('Ymd') . '-' . str_pad((string) $stockIn->id, 4, '0', STR_PAD_LEFT);
                     $stockIn->update(['reference_no' => $batchReferenceNo]);
                 }
 
-                // 2. Adjust real inventory
-                $product->stock_quantity = $filledAfter;
-                $product->empty_quantity = $emptyAfter;
+                // 2. Adjust real branch inventory & sync global product totals
                 if (!is_null($unitCost) && $unitCost > 0) {
                     $product->cost_price = $unitCost;
                 }
                 $product->updated_by = Auth::id();
                 $product->save();
+                BranchInventoryService::setBranchStock($product, $branchId, $filledAfter, $emptyAfter);
 
                 // 3. Record dedicated InventoryMovement ledger entry
                 InventoryLedgerService::recordMovement($product, [
+                    'branch_id'         => $branchId,
                     'reference_no'      => $batchReferenceNo,
                     'movement_type'     => InventoryMovement::TYPE_STOCK_IN,
                     'filled_qty_before' => $filledBefore,
@@ -160,6 +182,7 @@ class StockInController extends Controller
                 // 4. Record centralized AuditLog event
                 AuditTrailService::record([
                     'correlation_id'        => $correlationId,
+                    'branch_id'             => $branchId,
                     'module'                => 'inventory',
                     'action'                => 'stock.in',
                     'entity_type'           => 'StockIn',
@@ -170,12 +193,14 @@ class StockInController extends Controller
                     'approver_user_id'      => Auth::id(),
                     'approved_at'           => now(),
                     'before_values'         => [
+                        'branch_name'    => $branch?->name ?? 'Liberty Branch',
                         'product_id'     => $product->id,
                         'product_name'   => $product->name,
                         'stock_quantity' => $filledBefore,
                         'empty_quantity' => $emptyBefore,
                     ],
                     'after_values'          => [
+                        'branch_name'        => $branch?->name ?? 'Liberty Branch',
                         'product_id'         => $product->id,
                         'product_name'       => $product->name,
                         'stock_quantity'     => $filledAfter,
@@ -235,13 +260,15 @@ class StockInController extends Controller
             }
 
             $product = Product::withTrashed()->lockForUpdate()->findOrFail($lockedStockIn->product_id);
+            $targetBranchId = (int) ($lockedStockIn->branch_id ?: BranchContextService::operationalBranchId());
+            $branchInv = BranchInventoryService::lockForUpdate($product, $targetBranchId);
 
             $qtyReceived = (int) $lockedStockIn->quantity_received;
             $emptyReturnedToSupplier = (int) $lockedStockIn->empty_returned_qty;
             $emptyReceived = max((int) ($lockedStockIn->empty_shells_received ?? 0), (int) ($lockedStockIn->empty_received_qty ?? 0));
 
-            $filledBefore = (int) $product->stock_quantity;
-            $emptyBefore  = (int) $product->empty_quantity;
+            $filledBefore = (int) $branchInv->stock_quantity;
+            $emptyBefore  = (int) $branchInv->empty_quantity;
 
             // HARD SAFEGUARD 1: Check filled stock before reversing
             if ($qtyReceived > 0 && $filledBefore < $qtyReceived) {
@@ -260,11 +287,10 @@ class StockInController extends Controller
             $filledAfter = $filledBefore - $qtyReceived;
             $emptyAfter  = $emptyBefore + $emptyReturnedToSupplier - $emptyReceived;
 
-            // Reverse inventory adjustments
-            $product->stock_quantity = $filledAfter;
-            $product->empty_quantity = $emptyAfter;
+            // Reverse branch inventory adjustments & sync global totals
             $product->updated_by = Auth::id();
             $product->save();
+            BranchInventoryService::setBranchStock($product, $targetBranchId, $filledAfter, $emptyAfter);
 
             // Mark Stock In as voided (non-destructive)
             $lockedStockIn->is_voided = true;
@@ -297,6 +323,7 @@ class StockInController extends Controller
 
             // Record compensating reversal in InventoryMovement ledger
             InventoryLedgerService::recordMovement($product, [
+                'branch_id'         => $targetBranchId,
                 'reference_no'      => $voidRef,
                 'movement_type'     => InventoryMovement::TYPE_MANUAL_ADJUSTMENT,
                 'filled_qty_before' => $filledBefore,
@@ -317,6 +344,7 @@ class StockInController extends Controller
             // Record AuditLog event
             AuditTrailService::record([
                 'correlation_id'        => $correlationId,
+                'branch_id'             => $targetBranchId,
                 'module'                => 'inventory',
                 'action'                => 'stock.in.voided',
                 'entity_type'           => 'StockIn',

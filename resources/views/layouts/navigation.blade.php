@@ -2,7 +2,7 @@
      class="print:hidden w-[260px] shrink-0 bg-gradient-to-b from-[#050A15] to-[#0D1D3A] text-white flex flex-col px-4 py-6 fixed inset-y-0 left-0 z-50 transition-transform duration-300 ease-in-out md:static md:translate-x-0 md:sticky md:top-0 h-screen select-none border-r border-[#0D1D3A]">
     
     <!-- Brand Header -->
-    <div class="flex items-center gap-3.5 px-3 pb-8">
+    <div class="flex items-center gap-3.5 px-3 pb-4">
         <img src="{{ asset('logo.png') }}" alt="Liberty LPG Center" class="block h-10 w-auto object-contain">
         <div>
             <div class="font-sans font-bold text-[15px] leading-tight text-white">Liberty LPG Center</div>
@@ -11,6 +11,52 @@
         <button @click="sidebarOpen = false" class="md:hidden text-[#7E96B8] hover:text-white p-1 ml-auto rounded-lg hover:bg-[#152441]" aria-label="Close Sidebar">
             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
         </button>
+    </div>
+
+    <!-- Active Branch Context / Owner Branch Switcher -->
+    @php
+        $navActiveBranchId = \App\Services\BranchContextService::activeBranchId();
+        $navBranches = \App\Services\BranchContextService::allActiveBranches();
+        $navUserBranch = Auth::user()->branch ?? ($navActiveBranchId ? $navBranches->firstWhere('id', $navActiveBranchId) : null);
+        $navPendingTransfers = 0;
+        if (Auth::user()->isManagerOrOwner() && \Illuminate\Support\Facades\Schema::hasTable('stock_transfers')) {
+            $navPendingTransfers = $navActiveBranchId !== null
+                ? \App\Models\StockTransfer::where('to_branch_id', $navActiveBranchId)->where('status', 'in_transit')->count()
+                : \App\Models\StockTransfer::where('status', 'in_transit')->count();
+        }
+    @endphp
+    <div class="px-2 pb-5 mb-2 border-b border-[#15284B]">
+        @if(Auth::user()->isOwner() && $navBranches->isNotEmpty())
+            <form method="POST" action="{{ route('branch.switch') }}" class="m-0">
+                @csrf
+                <label for="sidebar_branch_switcher" class="block text-[10px] uppercase tracking-wider text-[#7E96B8] font-bold mb-1.5 px-1">
+                    Active Store View
+                </label>
+                <select id="sidebar_branch_switcher"
+                        name="branch_id"
+                        onchange="this.form.submit()"
+                        class="w-full bg-[#112240] border border-[#233D69] text-white text-[12.5px] font-semibold rounded-lg px-2.5 py-2 focus:ring-1 focus:ring-[#38BDF8] focus:border-[#38BDF8] cursor-pointer">
+                    <option value="all" @selected($navActiveBranchId === null)>All Branches (Consolidated)</option>
+                    @foreach($navBranches as $b)
+                        <option value="{{ $b->id }}" @selected((int) $navActiveBranchId === (int) $b->id)>
+                            {{ $b->name }} ({{ $b->code }})
+                        </option>
+                    @endforeach
+                </select>
+            </form>
+        @else
+            <div class="bg-[#112240] border border-[#1E3A66] rounded-lg px-3 py-2 flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                    <div class="text-[10px] uppercase tracking-wider text-[#7E96B8] font-bold">Assigned Branch</div>
+                    <div class="text-[12.5px] font-bold text-white truncate mt-0.5">
+                        {{ $navUserBranch?->name ?? 'Liberty Branch' }}
+                    </div>
+                </div>
+                <span class="px-2 py-0.5 rounded text-[10.5px] font-extrabold bg-[#2E66AD] text-white shrink-0">
+                    {{ $navUserBranch?->code ?? 'LIB' }}
+                </span>
+            </div>
+        @endif
     </div>
 
     <!-- Navigation Scrollable Body -->
@@ -78,13 +124,16 @@
                     </a>
                 @else
                     <!-- Manager/Owner Inventory Hub with Dropdown -->
-                    <div x-data="{ invOpen: {{ request()->routeIs('products.*', 'stock-ins.*', 'stock-outs.*', 'inventory-movements.*') ? 'true' : 'false' }} }">
+                    <div x-data="{ invOpen: {{ request()->routeIs('products.*', 'stock-transfers.*', 'stock-ins.*', 'stock-outs.*', 'inventory-movements.*') ? 'true' : 'false' }} }">
                         <button @click="invOpen = !invOpen" 
                                 type="button" 
-                                class="w-full flex items-center justify-between px-4 py-2.5 rounded-[12px] text-[14px] font-semibold transition-colors {{ request()->routeIs('products.*', 'stock-ins.*', 'stock-outs.*', 'inventory-movements.*') ? 'bg-[#2E66AD] text-white shadow-sm' : 'text-[#88A6D3] hover:bg-[#152441] hover:text-white' }}">
+                                class="w-full flex items-center justify-between px-4 py-2.5 rounded-[12px] text-[14px] font-semibold transition-colors {{ request()->routeIs('products.*', 'stock-transfers.*', 'stock-ins.*', 'stock-outs.*', 'inventory-movements.*') ? 'bg-[#2E66AD] text-white shadow-sm' : 'text-[#88A6D3] hover:bg-[#152441] hover:text-white' }}">
                             <div class="flex items-center gap-3.5">
-                                <svg class="w-5 h-5 {{ request()->routeIs('products.*', 'stock-ins.*', 'stock-outs.*', 'inventory-movements.*') ? 'text-white' : 'text-[#88A6D3]' }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+                                <svg class="w-5 h-5 {{ request()->routeIs('products.*', 'stock-transfers.*', 'stock-ins.*', 'stock-outs.*', 'inventory-movements.*') ? 'text-white' : 'text-[#88A6D3]' }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
                                 <span>Inventory Hub</span>
+                                @if($navPendingTransfers > 0)
+                                    <span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-[#F59E0B] text-[#0F1D3A]">{{ $navPendingTransfers }}</span>
+                                @endif
                             </div>
                             <svg class="w-4 h-4 transition-transform duration-200 text-[#88A6D3]" :class="invOpen ? 'rotate-180 text-white' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
                         </button>
@@ -101,6 +150,16 @@
                                class="flex items-center gap-2.5 px-3 py-1.5 rounded-lg text-[13px] font-medium transition-colors {{ $isActiveProductsView ? 'bg-[#1D4E89] text-white font-bold' : 'text-[#88A6D3] hover:text-white hover:bg-[#152441]' }}">
                                 <span class="w-1.5 h-1.5 rounded-full {{ $isActiveProductsView ? 'bg-[#38BDF8]' : 'bg-[#546E9C]' }}"></span>
                                 <span>Products</span>
+                            </a>
+                            <a href="{{ route('stock-transfers.index') }}" 
+                               class="flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg text-[13px] font-medium transition-colors {{ request()->routeIs('stock-transfers.*') ? 'bg-[#1D4E89] text-white font-bold' : 'text-[#88A6D3] hover:text-white hover:bg-[#152441]' }}">
+                                <div class="flex items-center gap-2.5">
+                                    <span class="w-1.5 h-1.5 rounded-full {{ request()->routeIs('stock-transfers.*') ? 'bg-[#38BDF8]' : 'bg-[#546E9C]' }}"></span>
+                                    <span>Stock Transfers</span>
+                                </div>
+                                @if($navPendingTransfers > 0)
+                                    <span class="px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-[#F59E0B] text-[#0F1D3A]">{{ $navPendingTransfers }}</span>
+                                @endif
                             </a>
                             <a href="{{ route('stock-ins.index') }}" 
                                class="flex items-center gap-2.5 px-3 py-1.5 rounded-lg text-[13px] font-medium transition-colors {{ request()->routeIs('stock-ins.*') ? 'bg-[#1D4E89] text-white font-bold' : 'text-[#88A6D3] hover:text-white hover:bg-[#152441]' }}">
@@ -234,7 +293,9 @@
         </div>
         <div class="overflow-hidden flex-1">
             <div class="text-[13px] font-bold text-white truncate leading-tight">{{ Auth::user()->name ?? 'User' }}</div>
-            <div class="text-[11px] text-[#7E96B8] truncate mt-[1px]">{{ Auth::user()->role->role_name ?? 'Staff' }}</div>
+            <div class="text-[11px] text-[#7E96B8] truncate mt-[1px]">
+                {{ Auth::user()->role->role_name ?? 'Staff' }} · {{ Auth::user()->isOwner() && !Auth::user()->branch_id ? 'All Branches' : (Auth::user()->branch->code ?? 'LIB') }}
+            </div>
         </div>
         <form method="POST" action="{{ route('logout') }}" class="ml-auto">
             @csrf

@@ -5,20 +5,24 @@ namespace App\Http\Controllers;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Product;
+use App\Models\Branch;
 use App\Models\Customer;
 use App\Models\CreditAccount;
 use App\Models\CreditLedger;
 use App\Models\InventoryMovement;
 use App\Http\Requests\StoreOrderRequest;
 use App\Services\AuditTrailService;
+use App\Services\BranchContextService;
+use App\Services\BranchInventoryService;
 use App\Services\InventoryLedgerService;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 
 class PosController extends Controller
 {
-    public function create()
+    public function create(Request $request)
     {
         // Auto-correct any obvious accessory items (e.g., Regulator, Hose, Burner, Clamp, Stove)
         // that were accidentally created with a tank capacity when testing Add Product.
@@ -37,9 +41,19 @@ class PosController extends Controller
                 }
             });
 
-        $products = Product::where('stock_quantity', '>', 0)->orderBy('name')->get();
+        $activeBranch = BranchContextService::operationalBranch(
+            $request->filled('branch_id') ? (int) $request->query('branch_id') : null
+        );
+        $branchId = $activeBranch?->id ?? Branch::defaultBranchId();
+
+        $allProducts = Product::orderBy('name')->get();
+        BranchInventoryService::hydrateProducts($allProducts, $branchId);
+        $products = $allProducts->filter(fn (Product $p) => (int) $p->stock_quantity > 0)->values();
+
         $customers = Customer::orderBy('first_name')->orderBy('last_name')->get();
-        return view('pos.create', compact('products', 'customers'));
+        $branches = BranchContextService::allActiveBranches();
+
+        return view('pos.create', compact('products', 'customers', 'activeBranch', 'branches'));
     }
 
     public function store(StoreOrderRequest $request)
@@ -59,10 +73,14 @@ class PosController extends Controller
                 return back()->withErrors('Transaction failed: Cart cannot be empty.');
             }
 
-            // Safely resolve the customer if one was provided
+            // Safely resolve the customer and operational branch
             $customer = isset($validated['customer_id']) ? Customer::find($validated['customer_id']) : null;
+            $branchId = BranchContextService::operationalBranchId(
+                !empty($validated['branch_id']) ? (int) $validated['branch_id'] : null
+            );
+            $branch = Branch::find($branchId);
 
-            $order = DB::transaction(function () use ($validated, $customer) {
+            $order = DB::transaction(function () use ($validated, $customer, $branchId, $branch) {
                 AuditTrailService::resetCorrelationId();
                 $correlationId = AuditTrailService::correlationId();
                 $totalAmount = 0;
@@ -74,6 +92,7 @@ class PosController extends Controller
                     : null;
 
                 $order = Order::create([
+                    'branch_id' => $branchId,
                     'customer_id' => $customer ? $customer->id : null,
                     'user_id' => Auth::id(),
                     'total_amount' => 0, 
@@ -87,7 +106,8 @@ class PosController extends Controller
                         : null,
                 ]);
 
-                $invoiceNumber = 'INV-' . $year . '-' . str_pad($order->id, 5, '0', STR_PAD_LEFT);
+                $branchPrefix = $branch ? ($branch->code . '-') : '';
+                $invoiceNumber = 'INV-' . $year . '-' . $branchPrefix . str_pad($order->id, 5, '0', STR_PAD_LEFT);
                 if (Order::where('invoice_number', $invoiceNumber)->where('id', '!=', $order->id)->exists()) {
                     $invoiceNumber .= '-' . strtoupper(\Illuminate\Support\Str::random(4));
                 }
@@ -97,6 +117,7 @@ class PosController extends Controller
                 // between concurrent checkouts that contain the same products in a different order.
                 $productIds = collect($validated['items'])->pluck('product_id')->unique()->sort()->values();
                 Product::whereIn('id', $productIds)->orderBy('id')->lockForUpdate()->get();
+                BranchInventoryService::lockManyInOrder($productIds, $branchId);
 
                 foreach ($validated['items'] as $item) {
                     $qty = (int) $item['quantity'];
@@ -105,24 +126,29 @@ class PosController extends Controller
                     }
 
                     $product = Product::lockForUpdate()->findOrFail($item['product_id']);
+                    $branchInv = BranchInventoryService::lockForUpdate($product, $branchId);
                     
-                    // Fix #2: Prevent negative inventory
-                    if ($product->stock_quantity < $qty) {
-                        throw new \Exception("Insufficient stock for '{$product->name}'. Available: {$product->stock_quantity}, Requested: {$qty}.");
+                    // Fix #2: Prevent negative branch inventory
+                    if ((int) $branchInv->stock_quantity < $qty) {
+                        throw new \Exception("Insufficient stock for '{$product->name}' at " . ($branch?->name ?? 'this branch') . ". Available: {$branchInv->stock_quantity}, Requested: {$qty}.");
                     }
 
-                    $filledBefore = (int) $product->stock_quantity;
-                    $emptyBefore  = (int) $product->empty_quantity;
-                    $isSwap       = !$product->isAccessory() && filter_var($item['is_swap'] ?? false, FILTER_VALIDATE_BOOLEAN);
+                    $filledBefore = (int) $branchInv->stock_quantity;
+                    $emptyBefore  = (int) $branchInv->empty_quantity;
+                    $supportsTankSwap = !$product->isAccessory()
+                        || !is_null($product->new_cylinder_price)
+                        || $emptyBefore > 0
+                        || (bool) preg_match('/\b(cylinder|tank)\b/i', (string) $product->name);
+                    $isSwap = $supportsTankSwap && filter_var($item['is_swap'] ?? false, FILTER_VALIDATE_BOOLEAN);
 
                     $subtotal = 0;
                     $actualConsumedKg = null;
                     $effectiveUnitPrice = (float) $product->price;
+                    $emptyDelta = 0;
 
-                    if ($product->isAccessory()) {
+                    if (!$supportsTankSwap) {
                         $effectiveUnitPrice = (float) $product->price;
                         $subtotal = round($effectiveUnitPrice * $qty, 2);
-                        $product->decrement('stock_quantity', $qty);
                     } elseif ($isSwap) {
                         // Refill sale: customer surrendered an empty cylinder
                         if ($customer && in_array($customer->customer_type, ['Coke (Residual)', 'Company', 'Corporate']) && !$product->isAccessory()) {
@@ -136,22 +162,16 @@ class PosController extends Controller
                             $subtotal = round($effectiveUnitPrice * $qty, 2);
                         }
 
-                        $product->decrement('stock_quantity', $qty);
-                        if (!is_null($product->standard_capacity_kg) || !is_null($product->new_cylinder_price)) { 
-                            $product->increment('empty_quantity', $qty);
-                        }
+                        $emptyDelta = $qty;
                     } else {
                         // New cylinder purchase: customer does NOT surrender an empty cylinder
-                        // Strictly use new_cylinder_price if available (flat total cost of tank + gas); otherwise regular price
                         $effectiveUnitPrice = !is_null($product->new_cylinder_price) ? (float) $product->new_cylinder_price : (float) $product->price;
                         $subtotal = round($effectiveUnitPrice * $qty, 2);
-
-                        $product->decrement('stock_quantity', $qty);
                     }
 
-                    $product->refresh();
-                    $filledAfter = (int) $product->stock_quantity;
-                    $emptyAfter  = (int) $product->empty_quantity;
+                    $updatedInv  = BranchInventoryService::adjustBranchStock($product, $branchId, -$qty, $emptyDelta);
+                    $filledAfter = (int) $updatedInv->stock_quantity;
+                    $emptyAfter  = (int) $updatedInv->empty_quantity;
 
                     $totalAmount += $subtotal;
 
@@ -167,6 +187,7 @@ class PosController extends Controller
                     ]);
 
                     InventoryLedgerService::recordMovement($product, [
+                        'branch_id'         => $branchId,
                         'reference_no'      => $invoiceNumber,
                         'movement_type'     => InventoryMovement::TYPE_SALE_OUT,
                         'filled_qty_before' => $filledBefore,
@@ -238,6 +259,7 @@ class PosController extends Controller
 
                     CreditLedger::create([
                         'credit_account_id' => $creditAccount->id,
+                        'branch_id'         => $branchId,
                         'order_id'          => $order->id,
                         'transaction_type'  => 'Charge',
                         'amount'            => $order->total_amount,
@@ -250,6 +272,7 @@ class PosController extends Controller
 
                 AuditTrailService::record([
                     'correlation_id'        => $correlationId,
+                    'branch_id'             => $branchId,
                     'module'                => 'sales',
                     'action'                => 'sale.completed',
                     'entity_type'           => 'Order',
@@ -259,6 +282,7 @@ class PosController extends Controller
                     'after_values'          => [
                         'order_id'                => $order->id,
                         'invoice_number'          => $invoiceNumber,
+                        'branch_name'             => $branch?->name ?? 'Liberty Branch',
                         'cashier_id'              => Auth::id(),
                         'customer_id'             => $customer?->id,
                         'customer_name'           => $customer?->name ?? 'Walk-in',
@@ -295,7 +319,7 @@ class PosController extends Controller
             abort(403, 'Unauthorized action.');
         }
 
-        $order->load(['items.product', 'customer', 'user']);
+        $order->load(['items.product', 'customer', 'user', 'branch']);
         return view('pos.show', compact('order'));
     }
 }

@@ -35,6 +35,10 @@
                     <span class="font-bold print:text-black">OR-{{ str_pad($order->id, 6, '0', STR_PAD_LEFT) }}</span>
                 </div>
                 <div class="flex justify-between py-1 border-b border-dashed border-[#E5E9EF] mb-1 print:border-black print:border-dashed print:text-xs print:font-medium print:text-black">
+                    <span class="font-semibold text-[#5B6472] print:text-black print:font-bold">Branch</span>
+                    <span class="font-bold print:text-black">{{ $order->branch?->name ?? 'Liberty Branch' }}</span>
+                </div>
+                <div class="flex justify-between py-1 border-b border-dashed border-[#E5E9EF] mb-1 print:border-black print:border-dashed print:text-xs print:font-medium print:text-black">
                     <span class="font-semibold text-[#5B6472] print:text-black print:font-bold">Cashier</span>
                     <span class="font-bold print:text-black">{{ $order->user->name }}</span>
                 </div>

@@ -23,10 +23,23 @@
 
     <div x-data="liveSearch()" class="flex flex-col gap-4">
         <div class="flex items-center justify-between mb-1 gap-3 flex-wrap">
-            <form x-ref="form" method="GET" action="{{ route('users.index') }}" @submit.prevent="performSearch" class="flex-1 min-w-[200px] max-w-[300px] flex items-center gap-2 bg-white border border-[#E5E9EF] rounded-lg px-3 py-2">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#5B6472" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
-                <input type="text" name="search" x-model="query" @input.debounce.500ms="performSearch" placeholder="Search staff member..." class="border-none outline-none font-inherit w-full bg-transparent p-0 focus:ring-0 text-[13px]">
-                <button type="button" x-show="query.length > 0" @click="query = ''; performSearch()" class="text-[#5B6472] hover:text-[#1C2430] text-[11px]" style="display: none;">✕</button>
+            <form x-ref="form" method="GET" action="{{ route('users.index') }}" @submit.prevent="performSearch" class="flex-1 min-w-[260px] max-w-[540px] flex items-center gap-2 flex-wrap">
+                <div class="flex-1 min-w-[200px] flex items-center gap-2 bg-white border border-[#E5E9EF] rounded-lg px-3 py-2">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#5B6472" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+                    <input type="text" name="search" x-model="query" @input.debounce.500ms="performSearch" placeholder="Search staff member..." class="border-none outline-none font-inherit w-full bg-transparent p-0 focus:ring-0 text-[13px]">
+                    <button type="button" x-show="query.length > 0" @click="query = ''; performSearch()" class="text-[#5B6472] hover:text-[#1C2430] text-[11px]" style="display: none;">✕</button>
+                </div>
+                @if(isset($branches) && $branches->isNotEmpty())
+                    <select name="branch_id" @change="performSearch()" class="bg-white border border-[#E5E9EF] rounded-lg pl-3 pr-8 py-2 text-[13px] font-semibold text-[#1C2430] focus:ring-[#0B3B70] focus:border-[#0B3B70]">
+                        <option value="all" @selected(($branchFilter ?? 'all') === 'all')>All Branches</option>
+                        @foreach($branches as $branch)
+                            <option value="{{ $branch->id }}" @selected((string) ($branchFilter ?? '') === (string) $branch->id)>
+                                {{ $branch->name }} ({{ $branch->code }})
+                            </option>
+                        @endforeach
+                        <option value="global" @selected(($branchFilter ?? '') === 'global')>All-Branch Owners</option>
+                    </select>
+                @endif
             </form>
             <div class="flex gap-2.5 flex-wrap items-center">
                 <a href="{{ route('users.create') }}" class="rounded-lg px-[15px] py-[8px] text-[13px] font-semibold border border-[#0B3B70] bg-[#0B3B70] text-white hover:bg-[#082A52]">+ Add Staff Account</a>
@@ -42,6 +55,7 @@
                         <th class="text-left text-[11.5px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold py-3 px-4 border-b border-[#E5E9EF] whitespace-nowrap">Name</th>
                         <th class="text-left text-[11.5px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold py-3 px-4 border-b border-[#E5E9EF] whitespace-nowrap">Email / Username</th>
                         <th class="text-left text-[11.5px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold py-3 px-4 border-b border-[#E5E9EF] whitespace-nowrap">Access Level</th>
+                        <th class="text-left text-[11.5px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold py-3 px-4 border-b border-[#E5E9EF] whitespace-nowrap">Assigned Branch</th>
                         <th class="text-left text-[11.5px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold py-3 px-4 border-b border-[#E5E9EF] whitespace-nowrap">Status</th>
                         <th class="border-b border-[#E5E9EF]"></th>
                     </tr>
@@ -55,6 +69,19 @@
                                 <span class="text-[12.5px] font-semibold text-[#0B3B70]">
                                     {{ $user->role->role_name ?? 'Staff · Level 1' }}
                                 </span>
+                            </td>
+                            <td class="py-3 px-4 text-[13px] border-b border-[#E5E9EF] whitespace-nowrap">
+                                @if($user->isOwner() && !$user->branch_id)
+                                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11.5px] font-bold bg-[#EEF2FF] text-[#3730A3] border border-[#C7D2FE]">
+                                        All Branches (Owner)
+                                    </span>
+                                @elseif($user->branch)
+                                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11.5px] font-bold bg-[#E7EEF7] text-[#0B3B70] border border-[#C6DDF7]">
+                                        {{ $user->branch->name }} ({{ $user->branch->code }})
+                                    </span>
+                                @else
+                                    <span class="text-[12.5px] text-[#5B6472]">Liberty Branch</span>
+                                @endif
                             </td>
                             <td class="py-3 px-4 text-[13px] border-b border-[#E5E9EF]">
                                 <span class="text-[12.5px] font-semibold text-[#1E8E5A]">Active</span>
@@ -72,7 +99,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="5" class="py-8 text-center text-[13px] text-[#5B6472]">No staff accounts found.</td>
+                            <td colspan="6" class="py-8 text-center text-[13px] text-[#5B6472]">No staff accounts found.</td>
                         </tr>
                     @endforelse
                 </tbody>

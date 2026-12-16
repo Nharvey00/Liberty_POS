@@ -3,12 +3,15 @@
 namespace App\Http\Controllers;
 
 use App\Models\StockOut;
+use App\Models\Branch;
 use App\Models\Product;
 use App\Models\Customer;
 use App\Models\TankLoan;
 use App\Models\InventoryMovement;
 use App\Http\Requests\StoreStockOutRequest;
 use App\Services\AuditTrailService;
+use App\Services\BranchContextService;
+use App\Services\BranchInventoryService;
 use App\Services\InventoryLedgerService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -21,7 +24,12 @@ class StockOutController extends Controller
     public function index(Request $request)
     {
         $search = $request->query('search');
-        $query = StockOut::with(['product', 'user', 'approver', 'voidedByUser', 'tankLoan.customer', 'movement'])->latest();
+        $activeBranchId = BranchContextService::activeBranchId();
+        $activeBranch = BranchContextService::activeBranch();
+
+        $query = StockOut::with(['branch', 'product', 'user', 'approver', 'voidedByUser', 'tankLoan.customer', 'movement'])
+            ->when($activeBranchId !== null, fn ($q) => $q->where('branch_id', $activeBranchId))
+            ->latest();
 
         if ($search) {
             $like = DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
@@ -38,19 +46,29 @@ class StockOutController extends Controller
         }
 
         $stockOuts = $query->paginate(15)->withQueryString();
-        return view('stock_outs.index', compact('stockOuts', 'search'));
+        return view('stock_outs.index', compact('stockOuts', 'search', 'activeBranch'));
     }
 
-    public function create()
+    public function create(Request $request)
     {
+        $activeBranch = BranchContextService::operationalBranch(
+            $request->filled('branch_id') ? (int) $request->query('branch_id') : null
+        );
         $products = Product::orderBy('name')->get();
+        BranchInventoryService::hydrateProducts($products, $activeBranch?->id);
         $customers = Customer::orderBy('first_name')->orderBy('last_name')->get();
-        return view('stock_outs.create', compact('products', 'customers'));
+        $branches = BranchContextService::allActiveBranches();
+
+        return view('stock_outs.create', compact('products', 'customers', 'activeBranch', 'branches'));
     }
 
     public function store(StoreStockOutRequest $request)
     {
         $validated = $request->validated();
+        $branchId = BranchContextService::operationalBranchId(
+            !empty($validated['branch_id']) ? (int) $validated['branch_id'] : null
+        );
+        $branch = Branch::find($branchId);
 
         $items = isset($validated['items']) && is_array($validated['items'])
             ? $validated['items']
@@ -60,13 +78,14 @@ class StockOutController extends Controller
                 'empty_quantity_removed' => $validated['empty_quantity_removed'] ?? 0,
             ]];
 
-        DB::transaction(function () use ($validated, $items) {
+        DB::transaction(function () use ($validated, $items, $branchId, $branch) {
             AuditTrailService::resetCorrelationId();
             $correlationId = AuditTrailService::correlationId();
 
-            // Lock all involved products in deterministic ascending ID order to prevent deadlocks
+            // Lock all involved products & branch inventory rows in deterministic ascending ID order
             $productIds = collect($items)->pluck('product_id')->unique()->sort()->values();
             Product::whereIn('id', $productIds)->orderBy('id')->lockForUpdate()->get();
+            BranchInventoryService::lockManyInOrder($productIds, $branchId);
 
             $sharedReferenceNo = !empty($validated['reference_no']) ? trim($validated['reference_no']) : null;
             $batchReferenceNo  = $sharedReferenceNo;
@@ -99,6 +118,7 @@ class StockOutController extends Controller
 
             foreach ($items as $index => $itemData) {
                 $product = Product::lockForUpdate()->findOrFail($itemData['product_id']);
+                $branchInv = BranchInventoryService::lockForUpdate($product, $branchId);
 
                 if ($isHuram && $product->isAccessory()) {
                     $errorKey = isset($validated['items']) ? "items.{$index}.product_id" : 'product_id';
@@ -122,28 +142,29 @@ class StockOutController extends Controller
                     }
                 }
 
-                // Security: Prevent negative stock quantities
-                if ($quantityRemoved > 0 && $product->stock_quantity < $quantityRemoved) {
+                // Security: Prevent negative branch stock quantities
+                if ($quantityRemoved > 0 && (int) $branchInv->stock_quantity < $quantityRemoved) {
                     $errorKey = isset($validated['items']) ? "items.{$index}.quantity_removed" : 'quantity_removed';
                     throw ValidationException::withMessages([
-                        $errorKey => "Cannot remove more filled stock for '{$product->name}' than is currently available ({$product->stock_quantity})."
+                        $errorKey => "Cannot remove more filled stock for '{$product->name}' than is currently available at " . ($branch?->name ?? 'this branch') . " ({$branchInv->stock_quantity})."
                     ]);
                 }
 
-                if ($emptyQuantityRemoved > 0 && $product->empty_quantity < $emptyQuantityRemoved) {
+                if ($emptyQuantityRemoved > 0 && (int) $branchInv->empty_quantity < $emptyQuantityRemoved) {
                     $errorKey = isset($validated['items']) ? "items.{$index}.empty_quantity_removed" : 'empty_quantity_removed';
                     throw ValidationException::withMessages([
-                        $errorKey => "Cannot remove more empty shells for '{$product->name}' than are currently available ({$product->empty_quantity})."
+                        $errorKey => "Cannot remove more empty shells for '{$product->name}' than are currently available at " . ($branch?->name ?? 'this branch') . " ({$branchInv->empty_quantity})."
                     ]);
                 }
 
-                $filledBefore = (int) $product->stock_quantity;
-                $emptyBefore  = (int) $product->empty_quantity;
+                $filledBefore = (int) $branchInv->stock_quantity;
+                $emptyBefore  = (int) $branchInv->empty_quantity;
                 $filledAfter  = $filledBefore - $quantityRemoved;
                 $emptyAfter   = $emptyBefore - $emptyQuantityRemoved;
 
-                // 1. Log the StockOut record with actor identity and before/after snapshots
+                // 1. Log the StockOut record with branch_id, actor identity and before/after snapshots
                 $stockOut = StockOut::create([
+                    'branch_id'              => $branchId,
                     'product_id'             => $product->id,
                     'user_id'                => Auth::id(),
                     'approved_by'            => Auth::id(),
@@ -160,15 +181,15 @@ class StockOutController extends Controller
 
                 // Auto-number from the first committed row ID so all items in the batch share the reference
                 if ($batchReferenceNo === null) {
-                    $batchReferenceNo = 'SO-' . date('Ymd') . '-' . str_pad((string) $stockOut->id, 4, '0', STR_PAD_LEFT);
+                    $prefix = $branch ? ('SO-' . $branch->code . '-') : 'SO-';
+                    $batchReferenceNo = $prefix . date('Ymd') . '-' . str_pad((string) $stockOut->id, 4, '0', STR_PAD_LEFT);
                     $stockOut->update(['reference_no' => $batchReferenceNo]);
                 }
 
-                // 2. Safely deduct from inventory
-                $product->stock_quantity = $filledAfter;
-                $product->empty_quantity = $emptyAfter;
-                $product->updated_by     = Auth::id();
+                // 2. Safely deduct from branch inventory & sync global product totals
+                $product->updated_by = Auth::id();
                 $product->save();
+                BranchInventoryService::setBranchStock($product, $branchId, $filledAfter, $emptyAfter);
 
                 // 3. Entry Point A: If Reason is Loaned Tank (Huram), create linked TankLoan record
                 if ($isHuram && !empty($validated['customer_id']) && Schema::hasTable('tank_loans')) {
@@ -177,6 +198,7 @@ class StockOutController extends Controller
 
                     if ($qtyBorrowed > 0) {
                         TankLoan::create([
+                            'branch_id'          => $branchId,
                             'customer_id'        => $validated['customer_id'],
                             'product_id'         => $product->id,
                             'stock_out_id'       => $stockOut->id,
@@ -193,6 +215,7 @@ class StockOutController extends Controller
 
                 // 4. Record dedicated InventoryMovement ledger entry
                 InventoryLedgerService::recordMovement($product, [
+                    'branch_id'         => $branchId,
                     'reference_no'      => $batchReferenceNo,
                     'movement_type'     => $movementType,
                     'filled_qty_before' => $filledBefore,
@@ -213,6 +236,7 @@ class StockOutController extends Controller
                 // 5. Record centralized AuditLog event
                 AuditTrailService::record([
                     'correlation_id'        => $correlationId,
+                    'branch_id'             => $branchId,
                     'module'                => 'inventory',
                     'action'                => 'stock.out',
                     'entity_type'           => 'StockOut',
@@ -223,12 +247,14 @@ class StockOutController extends Controller
                     'approver_user_id'      => Auth::id(),
                     'approved_at'           => now(),
                     'before_values'         => [
+                        'branch_name'    => $branch?->name ?? 'Liberty Branch',
                         'product_id'     => $product->id,
                         'product_name'   => $product->name,
                         'stock_quantity' => $filledBefore,
                         'empty_quantity' => $emptyBefore,
                     ],
                     'after_values'          => [
+                        'branch_name'            => $branch?->name ?? 'Liberty Branch',
                         'product_id'             => $product->id,
                         'product_name'           => $product->name,
                         'stock_quantity'         => $filledAfter,
@@ -276,6 +302,8 @@ class StockOutController extends Controller
             }
 
             $product = Product::withTrashed()->lockForUpdate()->findOrFail($lockedStockOut->product_id);
+            $targetBranchId = (int) ($lockedStockOut->branch_id ?: BranchContextService::operationalBranchId());
+            $branchInv = BranchInventoryService::lockForUpdate($product, $targetBranchId);
 
             // LINKED HURAM SAFEGUARD: Check if linked to a Customer Loaned Tank (Huram)
             if (Schema::hasTable('tank_loans')) {
@@ -299,16 +327,15 @@ class StockOutController extends Controller
             $qtyRemoved   = (int) $lockedStockOut->quantity_removed;
             $emptyRemoved = (int) $lockedStockOut->empty_quantity_removed;
 
-            $filledBefore = (int) $product->stock_quantity;
-            $emptyBefore  = (int) $product->empty_quantity;
+            $filledBefore = (int) $branchInv->stock_quantity;
+            $emptyBefore  = (int) $branchInv->empty_quantity;
             $filledAfter  = $filledBefore + $qtyRemoved;
             $emptyAfter   = $emptyBefore + $emptyRemoved;
 
-            // Add the originally deducted quantity back to current stock
-            $product->stock_quantity = $filledAfter;
-            $product->empty_quantity = $emptyAfter;
+            // Add the originally deducted quantity back to that branch's stock & sync global totals
             $product->updated_by = Auth::id();
             $product->save();
+            BranchInventoryService::setBranchStock($product, $targetBranchId, $filledAfter, $emptyAfter);
 
             // Mark Stock Out as voided (non-destructive)
             $lockedStockOut->is_voided = true;
@@ -321,6 +348,7 @@ class StockOutController extends Controller
 
             // Record compensating reversal in InventoryMovement ledger
             InventoryLedgerService::recordMovement($product, [
+                'branch_id'         => $targetBranchId,
                 'reference_no'      => $voidRef,
                 'movement_type'     => InventoryMovement::TYPE_MANUAL_ADJUSTMENT,
                 'filled_qty_before' => $filledBefore,
@@ -341,6 +369,7 @@ class StockOutController extends Controller
             // Record AuditLog event
             AuditTrailService::record([
                 'correlation_id'        => $correlationId,
+                'branch_id'             => $targetBranchId,
                 'module'                => 'inventory',
                 'action'                => 'stock.out.voided',
                 'entity_type'           => 'StockOut',

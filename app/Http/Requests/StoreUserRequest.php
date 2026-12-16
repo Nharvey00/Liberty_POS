@@ -21,6 +21,17 @@ class StoreUserRequest extends FormRequest
             'email' => 'required|string|email|max:255|unique:users,email',
             'password' => 'required|string|min:8|confirmed',
             'role_id' => 'required|exists:roles,id',
+            'branch_id' => 'nullable|exists:branches,id',
         ];
+    }
+
+    public function withValidator($validator): void
+    {
+        $validator->after(function ($validator) {
+            $roleId = (int) $this->input('role_id');
+            if ($this->has('branch_id') && in_array($roleId, [1, 2], true) && empty($this->input('branch_id'))) {
+                $validator->errors()->add('branch_id', 'Please select an assigned branch for Cashier and Manager staff accounts.');
+            }
+        });
     }
 }

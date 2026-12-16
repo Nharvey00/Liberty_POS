@@ -8,6 +8,7 @@ class CreditLedger extends Model
 {
     protected $fillable = [
         'credit_account_id', 
+        'branch_id',
         'transaction_type', 
         'amount', 
         'order_id', 
@@ -28,6 +29,11 @@ class CreditLedger extends Model
     public function creditAccount()
     {
         return $this->belongsTo(CreditAccount::class);
+    }
+
+    public function branch()
+    {
+        return $this->belongsTo(Branch::class);
     }
 
     public function order()

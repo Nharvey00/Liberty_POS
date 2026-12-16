@@ -1,7 +1,20 @@
 <x-app-layout>
     <x-slot name="header">
-        <h1 class="font-sans text-[19px] font-bold text-gray-900 m-0">Inventory Catalog</h1>
-        <div class="text-[12.5px] text-[#5B6472] mt-[2px]">Manage LPG tanks, refills, and accessories</div>
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <div>
+                <h1 class="font-sans text-[19px] font-bold text-gray-900 m-0">Inventory Catalog</h1>
+                <div class="text-[12.5px] text-[#5B6472] mt-[2px]">Manage LPG tanks, refills, and accessories</div>
+            </div>
+            @if(isset($activeBranch) && $activeBranch)
+                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[12px] font-bold bg-[#E7EEF7] text-[#0B3B70] border border-[#C6DDF7] self-start sm:self-auto">
+                    Branch Stock: {{ $activeBranch->name }} ({{ $activeBranch->code }})
+                </span>
+            @elseif(!empty($isConsolidated))
+                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[12px] font-bold bg-[#EEF2FF] text-[#3730A3] border border-[#C7D2FE] self-start sm:self-auto">
+                    All Branches (Consolidated Totals)
+                </span>
+            @endif
+        </div>
     </x-slot>
     <div x-data="{ showDeleteModal: false, deleteAction: '' }">
 
@@ -19,6 +32,9 @@
             <div class="flex flex-wrap gap-2 md:gap-4 items-center bg-[#E5E9EF]/60 p-1 rounded-xl">
                 <a href="{{ route('products.index') }}" class="px-3.5 py-1.5 rounded-lg text-[12.5px] font-bold whitespace-nowrap {{ request('status') !== 'deleted' ? 'bg-white text-[#0B3B70] shadow-xs' : 'text-[#5B6472] hover:text-[#1C2430]' }} transition-colors">
                     Products Catalog
+                </a>
+                <a href="{{ route('stock-transfers.index') }}" class="px-3.5 py-1.5 rounded-lg text-[12.5px] font-bold whitespace-nowrap text-[#5B6472] hover:text-[#1C2430] transition-colors">
+                    Stock Transfers
                 </a>
                 <a href="{{ route('stock-ins.index') }}" class="px-3.5 py-1.5 rounded-lg text-[12.5px] font-bold whitespace-nowrap text-[#5B6472] hover:text-[#1C2430] transition-colors">
                     Stock In History
@@ -52,6 +68,7 @@
             </form>
 
             @if(Auth::user()->isManagerOrOwner())
+                <a href="{{ route('stock-transfers.create') }}" class="rounded-lg px-[15px] py-[8px] text-[13px] font-semibold border border-[#E5E9EF] bg-white text-[#0B3B70] hover:bg-[#F4F6F9] whitespace-nowrap">⇄ Transfer</a>
                 <a href="{{ route('stock-outs.create') }}" class="rounded-lg px-[15px] py-[8px] text-[13px] font-semibold border border-[#E5E9EF] bg-white text-[#0B3B70] hover:bg-[#F4F6F9]">↓ Stock Out</a>
                 <a href="{{ route('stock-ins.create') }}" class="rounded-lg px-[15px] py-[8px] text-[13px] font-semibold border border-[#E5E9EF] bg-white text-[#0B3B70] hover:bg-[#F4F6F9]">↑ Stock In</a>
                 <a href="{{ route('products.create') }}" class="rounded-lg px-[15px] py-[8px] text-[13px] font-semibold border border-[#0B3B70] bg-[#0B3B70] text-white hover:bg-[#082A52] whitespace-nowrap">+ Add Product</a>
@@ -94,7 +111,14 @@
                                 </td>
                                 <td class="py-3 px-4 text-[13px] border-b border-[#E5E9EF] whitespace-nowrap">₱{{ number_format($product->price, 2) }}</td>
                                 <td class="py-3 px-4 text-[13px] border-b border-[#E5E9EF] whitespace-nowrap">{{ number_format((float) $product->standard_capacity_kg, 2) }} kg</td>
-                                <td class="py-3 px-4 text-[13px] border-b border-[#E5E9EF] font-bold whitespace-nowrap">{{ number_format($product->stock_quantity) }}</td>
+                                <td class="py-3 px-4 text-[13px] border-b border-[#E5E9EF] font-bold whitespace-nowrap">
+                                    <div>{{ number_format($product->stock_quantity) }}</div>
+                                    @if(!empty($isConsolidated) && $product->relationLoaded('branchInventories') && $product->branchInventories->isNotEmpty())
+                                        <div class="text-[10.5px] font-normal text-[#5B6472] mt-0.5">
+                                            {{ $product->branchInventories->map(fn ($inv) => ($inv->branch?->code ?? 'BR') . ': ' . $inv->stock_quantity)->implode(' · ') }}
+                                        </div>
+                                    @endif
+                                </td>
                                 <td class="py-3 px-4 text-[13px] border-b border-[#E5E9EF] whitespace-nowrap">{{ number_format($product->empty_quantity) }}</td>
                                 <td class="py-3 px-4 text-[13px] border-b border-[#E5E9EF] font-bold text-[#0B3B70] whitespace-nowrap">{{ number_format($product->stock_quantity + $product->empty_quantity) }}</td>
                                 <td class="py-3 px-4 text-[13px] border-b border-[#E5E9EF] whitespace-nowrap">
@@ -169,7 +193,14 @@
                                     <div class="truncate" title="{{ $product->name }}">{{ $product->name }}</div>
                                 </td>
                                 <td class="py-3 px-4 text-[13px] border-b border-[#E5E9EF] whitespace-nowrap">₱{{ number_format($product->price, 2) }}</td>
-                                <td class="py-3 px-4 text-[13px] border-b border-[#E5E9EF] font-bold text-[#0B3B70] whitespace-nowrap">{{ number_format($product->stock_quantity) }}</td>
+                                <td class="py-3 px-4 text-[13px] border-b border-[#E5E9EF] font-bold text-[#0B3B70] whitespace-nowrap">
+                                    <div>{{ number_format($product->stock_quantity) }}</div>
+                                    @if(!empty($isConsolidated) && $product->relationLoaded('branchInventories') && $product->branchInventories->isNotEmpty())
+                                        <div class="text-[10.5px] font-normal text-[#5B6472] mt-0.5">
+                                            {{ $product->branchInventories->map(fn ($inv) => ($inv->branch?->code ?? 'BR') . ': ' . $inv->stock_quantity)->implode(' · ') }}
+                                        </div>
+                                    @endif
+                                </td>
                                 <td class="py-3 px-4 text-[13px] border-b border-[#E5E9EF] whitespace-nowrap">
                                     @if($product->trashed())
                                         <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium whitespace-nowrap bg-[#F7E9E8] text-[#B5504B]">Deleted</span>

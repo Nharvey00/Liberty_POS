@@ -86,6 +86,7 @@ class StoreStockInRequest extends FormRequest
     {
         if ($this->has('items')) {
             return [
+                'branch_id'                     => 'nullable|exists:branches,id',
                 'items'                         => 'required|array|min:1',
                 'items.*.product_id'            => 'required|exists:products,id',
                 'items.*.quantity_received'     => 'nullable|integer|min:0',
@@ -101,6 +102,7 @@ class StoreStockInRequest extends FormRequest
         }
 
         return [
+            'branch_id'             => 'nullable|exists:branches,id',
             'product_id'            => 'required|exists:products,id',
             'quantity_received'     => 'nullable|integer|min:0',
             'empty_received_qty'    => 'nullable|integer|min:0',

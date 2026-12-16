@@ -11,6 +11,8 @@ use App\Models\InventoryMovement;
 use App\Models\StockIn;
 use App\Models\StatementOfAccount;
 use App\Services\AuditTrailService;
+use App\Services\BranchContextService;
+use App\Services\BranchInventoryService;
 use App\Services\InventoryLedgerService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -24,6 +26,10 @@ class OrderVoidController extends Controller
             abort(403, 'Unauthorized action.');
         }
 
+        if (!Auth::user()->isOwner() && $order->branch_id && (int) $order->branch_id !== BranchContextService::operationalBranchId()) {
+            abort(403, 'Managers can only void orders processed at their assigned branch.');
+        }
+
         if ($order->isVoided()) {
             return redirect()->route('orders.show', $order)->with('error', 'Order is already voided.');
         }
@@ -35,6 +41,10 @@ class OrderVoidController extends Controller
     {
         if (!Auth::user()->isManagerOrOwner()) {
             abort(403, 'Unauthorized action.');
+        }
+
+        if (!Auth::user()->isOwner() && $order->branch_id && (int) $order->branch_id !== BranchContextService::operationalBranchId()) {
+            abort(403, 'Managers can only void orders processed at their assigned branch.');
         }
 
         if ($order->isVoided()) {
@@ -70,27 +80,35 @@ class OrderVoidController extends Controller
                     'void_reason' => $validated['void_reason'],
                 ]);
 
+                $targetBranchId = (int) ($lockedOrder->branch_id ?: BranchContextService::operationalBranchId());
+
                 foreach ($lockedOrder->items as $item) {
                     $product = Product::withTrashed()->lockForUpdate()->find($item->product_id);
                     if ($product) {
-                        $filledBefore = (int) $product->stock_quantity;
-                        $emptyBefore  = (int) $product->empty_quantity;
+                        $branchInv    = BranchInventoryService::lockForUpdate($product, $targetBranchId);
+                        $filledBefore = (int) $branchInv->stock_quantity;
+                        $emptyBefore  = (int) $branchInv->empty_quantity;
 
-                        $product->increment('stock_quantity', $item->quantity);
-                        
-                        if ($item->is_swap && $product->isCylinder()) {
+                        $emptyDelta = 0;
+                        $supportsTankSwap = $product->isCylinder()
+                            || !is_null($product->new_cylinder_price)
+                            || $emptyBefore > 0
+                            || (bool) preg_match('/\b(cylinder|tank)\b/i', (string) $product->name);
+
+                        if ($item->is_swap && $supportsTankSwap) {
                             // Shells may already have been returned to the supplier; never go negative
-                            $emptyToReverse = min((int) $product->empty_quantity, (int) $item->quantity);
+                            $emptyToReverse = min($emptyBefore, (int) $item->quantity);
                             if ($emptyToReverse > 0) {
-                                $product->decrement('empty_quantity', $emptyToReverse);
+                                $emptyDelta = -$emptyToReverse;
                             }
                         }
 
-                        $product->refresh();
-                        $filledAfter = (int) $product->stock_quantity;
-                        $emptyAfter  = (int) $product->empty_quantity;
+                        $updatedInv  = BranchInventoryService::adjustBranchStock($product, $targetBranchId, (int) $item->quantity, $emptyDelta);
+                        $filledAfter = (int) $updatedInv->stock_quantity;
+                        $emptyAfter  = (int) $updatedInv->empty_quantity;
 
                         StockIn::create([
+                            'branch_id'          => $targetBranchId,
                             'product_id'         => $product->id,
                             'user_id'            => Auth::id(),
                             'approved_by'        => Auth::id(),
@@ -106,6 +124,7 @@ class OrderVoidController extends Controller
                         ]);
 
                         InventoryLedgerService::recordMovement($product, [
+                            'branch_id'         => $targetBranchId,
                             'reference_no'      => $referenceNo,
                             'movement_type'     => InventoryMovement::TYPE_VOID_RESTOCK,
                             'filled_qty_before' => $filledBefore,
@@ -145,6 +164,7 @@ class OrderVoidController extends Controller
 
                         CreditLedger::create([
                             'credit_account_id' => $chargeLedger->credit_account_id,
+                            'branch_id'         => $targetBranchId,
                             'transaction_type'  => 'Payment',
                             'amount'            => $lockedOrder->total_amount,
                             'order_id'          => $lockedOrder->id,
@@ -177,6 +197,7 @@ class OrderVoidController extends Controller
 
                 AuditTrailService::record([
                     'correlation_id'        => $correlationId,
+                    'branch_id'             => $targetBranchId,
                     'module'                => 'sales',
                     'action'                => 'sale.voided',
                     'entity_type'           => 'Order',

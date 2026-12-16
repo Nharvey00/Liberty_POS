@@ -19,11 +19,15 @@ class InventoryMovement extends Model
     public const TYPE_DAMAGED_WRITEOFF  = 'damaged_writeoff';
     public const TYPE_EXPIRED_WRITEOFF  = 'expired_writeoff';
     public const TYPE_LOST_WRITEOFF     = 'lost_writeoff';
-    public const TYPE_MANUAL_ADJUSTMENT = 'manual_adjustment';
-    public const TYPE_INITIAL_STOCK     = 'initial_stock';
+    public const TYPE_MANUAL_ADJUSTMENT  = 'manual_adjustment';
+    public const TYPE_INITIAL_STOCK      = 'initial_stock';
+    public const TYPE_TRANSFER_OUT       = 'transfer_out';
+    public const TYPE_TRANSFER_IN        = 'transfer_in';
+    public const TYPE_TRANSFER_CANCELLED = 'transfer_cancelled';
 
     protected $fillable = [
         'movement_uuid',
+        'branch_id',
         'reference_no',
         'product_id',
         'product_name_snapshot',
@@ -80,6 +84,11 @@ class InventoryMovement extends Model
         return $this->belongsTo(Product::class)->withTrashed();
     }
 
+    public function branch()
+    {
+        return $this->belongsTo(Branch::class);
+    }
+
     public function user()
     {
         return $this->belongsTo(User::class, 'user_id')->withTrashed();
@@ -103,9 +112,12 @@ class InventoryMovement extends Model
             self::TYPE_DAMAGED_WRITEOFF  => 'Damaged Stock Write-Off',
             self::TYPE_EXPIRED_WRITEOFF  => 'Expired Stock Write-Off',
             self::TYPE_LOST_WRITEOFF     => 'Lost / Shrinkage Write-Off',
-            self::TYPE_MANUAL_ADJUSTMENT => 'Manual Inventory Adjustment',
-            self::TYPE_INITIAL_STOCK     => 'Initial Stock Registration',
-            default                      => ucwords(str_replace('_', ' ', (string) $this->movement_type)),
+            self::TYPE_MANUAL_ADJUSTMENT  => 'Manual Inventory Adjustment',
+            self::TYPE_INITIAL_STOCK      => 'Initial Stock Registration',
+            self::TYPE_TRANSFER_OUT       => 'Inter-Branch Transfer (Dispatched Out)',
+            self::TYPE_TRANSFER_IN        => 'Inter-Branch Transfer (Received In)',
+            self::TYPE_TRANSFER_CANCELLED => 'Cancelled Transfer Restock (In)',
+            default                       => ucwords(str_replace('_', ' ', (string) $this->movement_type)),
         };
     }
 }

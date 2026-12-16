@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 class StockOut extends Model
 {
     protected $fillable = [
+        'branch_id',
         'product_id',
         'user_id',
         'approved_by',
@@ -35,6 +36,19 @@ class StockOut extends Model
         'voided_at'              => 'datetime',
     ];
 
+    protected static function booted(): void
+    {
+        static::creating(function (StockOut $stockOut) {
+            if (
+                is_null($stockOut->branch_id) &&
+                \Illuminate\Support\Facades\Schema::hasTable('branches') &&
+                \Illuminate\Support\Facades\Schema::hasColumn('stock_outs', 'branch_id')
+            ) {
+                $stockOut->branch_id = \App\Services\BranchContextService::operationalBranchId();
+            }
+        });
+    }
+
     public function setIsVoidedAttribute($value): void
     {
         $driver = \Illuminate\Support\Facades\DB::connection()->getDriverName();
@@ -58,6 +72,11 @@ class StockOut extends Model
     public function product()
     {
         return $this->belongsTo(Product::class)->withTrashed();
+    }
+
+    public function branch()
+    {
+        return $this->belongsTo(Branch::class);
     }
 
     public function user()

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Customer;
+use App\Models\Branch;
 use App\Models\InventoryMovement;
 use App\Models\Product;
 use App\Models\StockIn;
@@ -10,6 +11,8 @@ use App\Models\StockOut;
 use App\Models\TankLoan;
 use App\Models\TankLoanReturn;
 use App\Services\AuditTrailService;
+use App\Services\BranchContextService;
+use App\Services\BranchInventoryService;
 use App\Services\InventoryLedgerService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -30,9 +33,13 @@ class TankLoanController extends Controller
 
         $search = $request->query('search');
         $statusFilter = $request->query('status', 'all');
+        $activeBranchId = BranchContextService::activeBranchId();
+        $activeBranch = BranchContextService::activeBranch();
+        $operationalBranch = BranchContextService::operationalBranch();
 
         // Summary KPIs
         $activeLoansQuery = TankLoan::whereIn('status', ['borrowed', 'partially_returned'])
+            ->when($activeBranchId !== null, fn ($q) => $q->where('branch_id', $activeBranchId))
             ->whereColumn('quantity_borrowed', '>', 'quantity_returned');
 
         $totalActiveBorrowedTanks = (int) (clone $activeLoansQuery)
@@ -44,17 +51,20 @@ class TankLoanController extends Controller
             ->count('customer_id');
 
         $totalReturnedToday = (int) TankLoanReturn::valid()
+            ->when($activeBranchId !== null, fn ($q) => $q->where('branch_id', $activeBranchId))
             ->whereDate('returned_at', Carbon::today())
             ->sum('quantity_returned');
 
         // Main Loaned Tanks Query
         $query = TankLoan::with([
+                'branch',
                 'customer'      => fn ($q) => $q->withTrashed(),
                 'product'       => fn ($q) => $q->withTrashed(),
                 'createdByUser' => fn ($q) => $q->withTrashed(),
                 'stockOut',
                 'returns',
             ])
+            ->when($activeBranchId !== null, fn ($q) => $q->where('branch_id', $activeBranchId))
             ->orderByRaw("CASE WHEN status IN ('borrowed', 'partially_returned') THEN 0 WHEN status = 'returned' THEN 1 ELSE 2 END")
             ->orderBy('borrowed_at', 'desc')
             ->orderBy('id', 'desc');
@@ -80,6 +90,7 @@ class TankLoanController extends Controller
 
         // Cylinder products and customers for the "+ New Loaned Tank" modal/form
         $products = Product::orderBy('name')->get()->reject(fn ($p) => $p->isAccessory())->values();
+        BranchInventoryService::hydrateProducts($products, $operationalBranch?->id);
         $customers = Customer::orderBy('first_name')->orderBy('last_name')->get();
 
         return view('tank_loans.index', compact(
@@ -90,7 +101,8 @@ class TankLoanController extends Controller
             'customersWithBorrowedTanks',
             'totalReturnedToday',
             'products',
-            'customers'
+            'customers',
+            'activeBranch'
         ));
     }
 
@@ -103,11 +115,13 @@ class TankLoanController extends Controller
             abort(403, 'Unauthorized action.');
         }
 
+        $operationalBranch = BranchContextService::operationalBranch();
         $products = Product::orderBy('name')->get()->reject(fn ($p) => $p->isAccessory())->values();
+        BranchInventoryService::hydrateProducts($products, $operationalBranch?->id);
         $customers = Customer::orderBy('first_name')->orderBy('last_name')->get();
         $selectedCustomerId = $request->query('customer_id');
 
-        return view('tank_loans.create', compact('products', 'customers', 'selectedCustomerId'));
+        return view('tank_loans.create', compact('products', 'customers', 'selectedCustomerId', 'operationalBranch'));
     }
 
     /**
@@ -120,6 +134,7 @@ class TankLoanController extends Controller
         }
 
         $validated = $request->validate([
+            'branch_id' => 'nullable|exists:branches,id',
             'customer_id' => 'required|exists:customers,id',
             'product_id' => 'required|exists:products,id',
             'tank_condition_out' => 'required|in:filled,empty_shell',
@@ -128,11 +143,17 @@ class TankLoanController extends Controller
             'redirect_to_customer' => 'nullable|boolean',
         ]);
 
-        DB::transaction(function () use ($validated) {
+        $branchId = BranchContextService::operationalBranchId(
+            !empty($validated['branch_id']) ? (int) $validated['branch_id'] : null
+        );
+        $branch = Branch::find($branchId);
+
+        DB::transaction(function () use ($validated, $branchId, $branch) {
             AuditTrailService::resetCorrelationId();
             $correlationId = AuditTrailService::correlationId();
 
             $product = Product::lockForUpdate()->findOrFail($validated['product_id']);
+            $branchInv = BranchInventoryService::lockForUpdate($product, $branchId);
 
             if ($product->isAccessory()) {
                 throw ValidationException::withMessages([
@@ -146,25 +167,26 @@ class TankLoanController extends Controller
             $quantityRemoved = $conditionOut === 'filled' ? $qty : 0;
             $emptyQuantityRemoved = $conditionOut === 'empty_shell' ? $qty : 0;
 
-            if ($quantityRemoved > 0 && $product->stock_quantity < $quantityRemoved) {
+            if ($quantityRemoved > 0 && (int) $branchInv->stock_quantity < $quantityRemoved) {
                 throw ValidationException::withMessages([
-                    'quantity_borrowed' => "Insufficient filled stock for '{$product->name}'. Available filled stock: {$product->stock_quantity}.",
+                    'quantity_borrowed' => "Insufficient filled stock for '{$product->name}'. Available filled stock: {$branchInv->stock_quantity}.",
                 ]);
             }
 
-            if ($emptyQuantityRemoved > 0 && $product->empty_quantity < $emptyQuantityRemoved) {
+            if ($emptyQuantityRemoved > 0 && (int) $branchInv->empty_quantity < $emptyQuantityRemoved) {
                 throw ValidationException::withMessages([
-                    'quantity_borrowed' => "Insufficient empty cylinder shells for '{$product->name}'. Available empty shells: {$product->empty_quantity}.",
+                    'quantity_borrowed' => "Insufficient empty cylinder shells for '{$product->name}'. Available empty shells: {$branchInv->empty_quantity}.",
                 ]);
             }
 
-            $filledBefore = (int) $product->stock_quantity;
-            $emptyBefore  = (int) $product->empty_quantity;
+            $filledBefore = (int) $branchInv->stock_quantity;
+            $emptyBefore  = (int) $branchInv->empty_quantity;
             $filledAfter  = $filledBefore - $quantityRemoved;
             $emptyAfter   = $emptyBefore - $emptyQuantityRemoved;
 
             // 1. Create Stock Out audit entry
             $stockOut = StockOut::create([
+                'branch_id'              => $branchId,
                 'product_id'             => $product->id,
                 'user_id'                => Auth::id(),
                 'approved_by'            => Auth::id(),
@@ -178,17 +200,18 @@ class TankLoanController extends Controller
                 'reason'                 => 'Loaned Tank (Huram)',
             ]);
 
-            $referenceNo = 'SO-' . date('Ymd') . '-' . str_pad((string) $stockOut->id, 4, '0', STR_PAD_LEFT);
+            $prefix = $branch ? ('SO-' . $branch->code . '-') : 'SO-';
+            $referenceNo = $prefix . date('Ymd') . '-' . str_pad((string) $stockOut->id, 4, '0', STR_PAD_LEFT);
             $stockOut->update(['reference_no' => $referenceNo]);
 
-            // 2. Deduct from inventory
-            $product->stock_quantity = $filledAfter;
-            $product->empty_quantity = $emptyAfter;
+            // 2. Deduct from branch inventory & sync global product totals
             $product->updated_by = Auth::id();
             $product->save();
+            BranchInventoryService::setBranchStock($product, $branchId, $filledAfter, $emptyAfter);
 
             // 3. Create linked TankLoan record (₱0.00 monetary charge)
             $tankLoan = TankLoan::create([
+                'branch_id'          => $branchId,
                 'customer_id'        => $validated['customer_id'],
                 'product_id'         => $product->id,
                 'stock_out_id'       => $stockOut->id,
@@ -205,6 +228,7 @@ class TankLoanController extends Controller
 
             // 4. Record InventoryMovement ledger entry
             InventoryLedgerService::recordMovement($product, [
+                'branch_id'         => $branchId,
                 'reference_no'      => $referenceNo,
                 'movement_type'     => InventoryMovement::TYPE_MANUAL_ADJUSTMENT,
                 'filled_qty_before' => $filledBefore,
@@ -225,6 +249,7 @@ class TankLoanController extends Controller
             // 5. Record centralized AuditLog event
             AuditTrailService::record([
                 'correlation_id'        => $correlationId,
+                'branch_id'             => $branchId,
                 'module'                => 'inventory',
                 'action'                => 'stock.out',
                 'entity_type'           => 'StockOut',
@@ -359,21 +384,24 @@ class TankLoanController extends Controller
             }
 
             $product = Product::withTrashed()->lockForUpdate()->findOrFail($lockedLoan->product_id);
+            $receivingBranchId = Auth::user()?->isOwner() && BranchContextService::activeBranchId() === null
+                ? (int) ($lockedLoan->branch_id ?: BranchContextService::operationalBranchId())
+                : BranchContextService::operationalBranchId();
+            $branchInv = BranchInventoryService::lockForUpdate($product, $receivingBranchId);
             $returnedAs = $validated['returned_as'];
 
             $qtyReceivedFilled = $returnedAs === 'filled' ? $qtyToReturn : 0;
             $emptyReceived = $returnedAs === 'empty_shell' ? $qtyToReturn : 0;
 
-            $filledBefore = (int) $product->stock_quantity;
-            $emptyBefore  = (int) $product->empty_quantity;
+            $filledBefore = (int) $branchInv->stock_quantity;
+            $emptyBefore  = (int) $branchInv->empty_quantity;
             $filledAfter  = $filledBefore + $qtyReceivedFilled;
             $emptyAfter   = $emptyBefore + $emptyReceived;
 
-            // 1. Increment inventory based on Returned As condition
-            $product->stock_quantity = $filledAfter;
-            $product->empty_quantity = $emptyAfter;
+            // 1. Increment receiving branch inventory based on Returned As condition
             $product->updated_by = Auth::id();
             $product->save();
+            BranchInventoryService::setBranchStock($product, $receivingBranchId, $filledAfter, $emptyAfter);
 
             // 2. Log Stock In entry for audit trail (synchronized empty_received_qty & empty_shells_received)
             $conditionLabel = $returnedAs === 'filled' ? 'Filled Tank' : 'Empty Shell';
@@ -384,6 +412,7 @@ class TankLoanController extends Controller
             }
 
             $stockIn = StockIn::create([
+                'branch_id'             => $receivingBranchId,
                 'product_id'            => $product->id,
                 'user_id'               => Auth::id(),
                 'approved_by'           => Auth::id(),
@@ -406,6 +435,7 @@ class TankLoanController extends Controller
             // 3. Create TankLoanReturn audit record
             TankLoanReturn::create([
                 'tank_loan_id'      => $lockedLoan->id,
+                'branch_id'         => $receivingBranchId,
                 'stock_in_id'       => $stockIn->id,
                 'returned_as'       => $returnedAs,
                 'quantity_returned' => $qtyToReturn,
@@ -426,6 +456,7 @@ class TankLoanController extends Controller
 
             // 5. Record InventoryMovement ledger entry
             InventoryLedgerService::recordMovement($product, [
+                'branch_id'         => $receivingBranchId,
                 'reference_no'      => $referenceNo,
                 'movement_type'     => InventoryMovement::TYPE_STOCK_IN,
                 'filled_qty_before' => $filledBefore,
@@ -446,6 +477,7 @@ class TankLoanController extends Controller
             // 6. Record centralized AuditLog event
             AuditTrailService::record([
                 'correlation_id'        => $correlationId,
+                'branch_id'             => $receivingBranchId,
                 'module'                => 'inventory',
                 'action'                => 'stock.in',
                 'entity_type'           => 'StockIn',

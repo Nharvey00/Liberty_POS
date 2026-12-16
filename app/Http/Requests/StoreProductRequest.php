@@ -25,6 +25,7 @@ class StoreProductRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'branch_id'            => 'nullable|exists:branches,id',
             'ui_product_type'      => 'nullable|in:lpg,accessory',
             'name'                 => 'required|string|max:255',
             'sku'                  => 'nullable|string|max:80|unique:products,sku',

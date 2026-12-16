@@ -80,6 +80,7 @@ class StoreStockOutRequest extends FormRequest
     {
         if ($this->has('items')) {
             return [
+                'branch_id'                      => 'nullable|exists:branches,id',
                 'items'                          => 'required|array|min:1',
                 'items.*.product_id'             => 'required|exists:products,id',
                 'items.*.quantity_removed'       => 'nullable|integer|min:0',
@@ -95,6 +96,7 @@ class StoreStockOutRequest extends FormRequest
         }
 
         return [
+            'branch_id'              => 'nullable|exists:branches,id',
             'product_id'             => 'required|exists:products,id',
             'quantity_removed'       => 'nullable|integer|min:0',
             'empty_quantity_removed' => 'nullable|integer|min:0',

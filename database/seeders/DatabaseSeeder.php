@@ -19,10 +19,11 @@ class DatabaseSeeder extends Seeder
     public function run(): void
     {
         $this->call([
-            // 1. Foundation: Roles must exist before Users
+            // 1. Foundation: Roles & Branches must exist before Users
             RoleSeeder::class,
+            BranchSeeder::class,
 
-            // 2. Users: need Roles
+            // 2. Users: need Roles & Branches
             UserSeeder::class,
         ]);
 

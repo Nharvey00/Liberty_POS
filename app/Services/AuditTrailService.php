@@ -74,10 +74,14 @@ class AuditTrailService
         }
 
         $request = app()->bound('request') ? request() : null;
+        $branchId = array_key_exists('branch_id', $payload)
+            ? $payload['branch_id']
+            : ($actor?->branch_id ?? BranchContextService::activeBranchId($actor));
 
         return AuditLog::create([
             'event_uuid'             => (string) Str::uuid(),
             'correlation_id'         => $payload['correlation_id'] ?? self::correlationId(),
+            'branch_id'              => $branchId,
             'actor_user_id'          => $actor?->id ?? ($payload['actor_user_id'] ?? null),
             'actor_name_snapshot'    => $actor?->name ?? ($payload['actor_name_snapshot'] ?? 'System / Guest'),
             'actor_role_snapshot'    => $actor?->role?->role_name ?? ($payload['actor_role_snapshot'] ?? 'Unauthenticated'),

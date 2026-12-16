@@ -10,6 +10,7 @@ class Order extends Model
     use HasFactory;
 
     protected $fillable = [
+        'branch_id',
         'customer_id',
         'user_id',
         'total_amount',
@@ -34,6 +35,24 @@ class Order extends Model
         'voided_at' => 'datetime',
     ];
 
+    protected static function booted(): void
+    {
+        static::creating(function (Order $order) {
+            if (
+                is_null($order->branch_id) &&
+                \Illuminate\Support\Facades\Schema::hasTable('branches') &&
+                \Illuminate\Support\Facades\Schema::hasColumn('orders', 'branch_id')
+            ) {
+                $cashierBranchId = $order->user_id
+                    ? User::withTrashed()->where('id', $order->user_id)->value('branch_id')
+                    : null;
+                $order->branch_id = $cashierBranchId
+                    ? (int) $cashierBranchId
+                    : \App\Services\BranchContextService::operationalBranchId();
+            }
+        });
+    }
+
     /**
      * Check if this order has been voided.
      */
@@ -56,6 +75,11 @@ class Order extends Model
     public function scopeValid($query)
     {
         return $query->where('status', '!=', 'voided');
+    }
+
+    public function branch()
+    {
+        return $this->belongsTo(Branch::class);
     }
 
     public function customer()

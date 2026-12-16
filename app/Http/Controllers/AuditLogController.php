@@ -7,6 +7,7 @@ use App\Models\InventoryMovement;
 use App\Models\Product;
 use App\Models\User;
 use App\Services\AuditTrailService;
+use App\Services\BranchContextService;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -19,20 +20,25 @@ class AuditLogController extends Controller
      * One-click category tabs for the Audit Trail (maps a tab to one or more stored modules).
      */
     public const AUDIT_CATEGORIES = [
-        'sales'     => ['label' => 'Sales',              'modules' => ['sales']],
-        'inventory' => ['label' => 'Inventory',          'modules' => ['inventory']],
-        'products'  => ['label' => 'Products',           'modules' => ['products']],
-        'credit'    => ['label' => 'Customers & Credit', 'modules' => ['credit_accounts', 'payments', 'statements', 'customers']],
-        'admin'     => ['label' => 'Admin & Security',   'modules' => ['users', 'auth', 'audit_trail']],
+        'sales'     => ['label' => 'Sales',                  'modules' => ['sales']],
+        'inventory' => ['label' => 'Inventory & Transfers',  'modules' => ['inventory', 'transfers']],
+        'products'  => ['label' => 'Products',               'modules' => ['products']],
+        'credit'    => ['label' => 'Customers & Credit',     'modules' => ['credit_accounts', 'payments', 'statements', 'customers']],
+        'admin'     => ['label' => 'Admin & Security',       'modules' => ['users', 'auth', 'audit_trail']],
     ];
 
     /**
      * One-click movement-group tabs for the Inventory Ledger.
      */
     public const MOVEMENT_GROUPS = [
-        'stock_in'   => ['label' => 'Stock In',      'types' => [InventoryMovement::TYPE_STOCK_IN, InventoryMovement::TYPE_INITIAL_STOCK]],
-        'sales'      => ['label' => 'Sales',         'types' => [InventoryMovement::TYPE_SALE_OUT]],
-        'restocks'   => ['label' => 'Void Restocks', 'types' => [InventoryMovement::TYPE_VOID_RESTOCK, InventoryMovement::TYPE_CUSTOMER_RETURN]],
+        'stock_in'   => ['label' => 'Stock In',        'types' => [InventoryMovement::TYPE_STOCK_IN, InventoryMovement::TYPE_INITIAL_STOCK]],
+        'sales'      => ['label' => 'Sales',           'types' => [InventoryMovement::TYPE_SALE_OUT]],
+        'transfers'  => ['label' => 'Stock Transfers', 'types' => [
+            InventoryMovement::TYPE_TRANSFER_OUT,
+            InventoryMovement::TYPE_TRANSFER_IN,
+            InventoryMovement::TYPE_TRANSFER_CANCELLED,
+        ]],
+        'restocks'   => ['label' => 'Void Restocks',   'types' => [InventoryMovement::TYPE_VOID_RESTOCK, InventoryMovement::TYPE_CUSTOMER_RETURN]],
         'write_offs' => ['label' => 'Write-Offs & Adjustments', 'types' => [
             InventoryMovement::TYPE_DAMAGED_WRITEOFF,
             InventoryMovement::TYPE_EXPIRED_WRITEOFF,
@@ -213,11 +219,15 @@ class AuditLogController extends Controller
         $userId       = $request->input('user_id');
         $search       = $request->input('search');
 
+        $activeBranchId = BranchContextService::activeBranchId();
+        $activeBranch = BranchContextService::activeBranch();
+
         $query = InventoryMovement::with([
+            'branch',
             'product'  => fn ($q) => $q->withTrashed(),
             'user'     => fn ($q) => $q->withTrashed(),
             'approver' => fn ($q) => $q->withTrashed(),
-        ]);
+        ])->when($activeBranchId !== null, fn ($q) => $q->where('branch_id', $activeBranchId));
 
         if ($fromDate) {
             $query->where('created_at', '>=', Carbon::parse($fromDate)->startOfDay());
@@ -277,8 +287,11 @@ class AuditLogController extends Controller
             InventoryMovement::TYPE_DAMAGED_WRITEOFF  => 'Damaged Write-Off',
             InventoryMovement::TYPE_EXPIRED_WRITEOFF  => 'Expired Write-Off',
             InventoryMovement::TYPE_LOST_WRITEOFF     => 'Lost / Missing',
-            InventoryMovement::TYPE_SUPPLIER_RETURN   => 'Supplier Return',
-            InventoryMovement::TYPE_MANUAL_ADJUSTMENT => 'Manual Adjustment',
+            InventoryMovement::TYPE_SUPPLIER_RETURN    => 'Supplier Return',
+            InventoryMovement::TYPE_MANUAL_ADJUSTMENT  => 'Manual Adjustment',
+            InventoryMovement::TYPE_TRANSFER_OUT       => 'Inter-Branch Transfer (Dispatched Out)',
+            InventoryMovement::TYPE_TRANSFER_IN        => 'Inter-Branch Transfer (Received In)',
+            InventoryMovement::TYPE_TRANSFER_CANCELLED => 'Cancelled Transfer Restock',
         ];
 
         $hasActiveFilters = collect($request->only(['search', 'product_id', 'from_date', 'to_date', 'user_id', 'movement_type']))
@@ -291,7 +304,8 @@ class AuditLogController extends Controller
             'movementTypes',
             'groups',
             'activeGroup',
-            'hasActiveFilters'
+            'hasActiveFilters',
+            'activeBranch'
         ));
     }
 
@@ -307,11 +321,18 @@ class AuditLogController extends Controller
         $action      = $request->input('action');
         $status      = $request->input('status');
         $search      = $request->input('search');
+        $activeBranchId = BranchContextService::activeBranchId();
 
         $query = AuditLog::with([
+            'branch',
             'actor'    => fn ($q) => $q->withTrashed(),
             'approver' => fn ($q) => $q->withTrashed(),
-        ]);
+        ])->when($activeBranchId !== null, function ($q) use ($activeBranchId) {
+            $q->where(function ($sub) use ($activeBranchId) {
+                $sub->where('branch_id', $activeBranchId)
+                    ->orWhereNull('branch_id');
+            });
+        });
 
         if ($fromDate) {
             $query->where('created_at', '>=', Carbon::parse($fromDate)->startOfDay());

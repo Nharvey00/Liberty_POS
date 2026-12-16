@@ -24,10 +24,12 @@ class InventoryLedgerService
         $emptyChange  = (int) ($attributes['empty_qty_change'] ?? 0);
         $emptyAfter   = (int) ($attributes['empty_qty_after'] ?? ($emptyBefore + $emptyChange));
 
-        $actorId = $attributes['user_id'] ?? Auth::id();
+        $actorId  = $attributes['user_id'] ?? Auth::id();
+        $branchId = $attributes['branch_id'] ?? BranchContextService::operationalBranchId();
 
         return InventoryMovement::create([
             'movement_uuid'         => (string) Str::uuid(),
+            'branch_id'             => $branchId,
             'reference_no'          => $attributes['reference_no'] ?? null,
             'product_id'            => $product->id,
             'product_name_snapshot' => $product->name,

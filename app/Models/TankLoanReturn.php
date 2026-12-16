@@ -11,6 +11,7 @@ class TankLoanReturn extends Model
 
     protected $fillable = [
         'tank_loan_id',
+        'branch_id',
         'stock_in_id',
         'quantity_returned',
         'returned_as',
@@ -78,6 +79,11 @@ class TankLoanReturn extends Model
     public function tankLoan()
     {
         return $this->belongsTo(TankLoan::class);
+    }
+
+    public function branch()
+    {
+        return $this->belongsTo(Branch::class);
     }
 
     public function stockIn()

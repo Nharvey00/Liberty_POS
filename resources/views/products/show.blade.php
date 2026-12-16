@@ -37,6 +37,44 @@
         </div>
     </div>
 
+    @if(Auth::user()->isManagerOrOwner() && $product->relationLoaded('branchInventories') && $product->branchInventories->isNotEmpty())
+        <!-- Per-Branch Physical Stock Breakdown -->
+        <div class="bg-white border border-[#E5E9EF] rounded-[16px] overflow-hidden mb-6">
+            <div class="px-5 py-3.5 border-b border-[#E5E9EF] bg-[#F8FAFC] flex items-center justify-between">
+                <h3 class="font-sans text-[14px] font-bold text-[#0B3B70] m-0">Stock Breakdown Across Branches</h3>
+                @if(Auth::user()->isManagerOrOwner())
+                    <a href="{{ route('stock-transfers.create') }}" class="text-[12px] font-bold text-[#0B3B70] hover:underline">⇄ Dispatch Stock Transfer</a>
+                @endif
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-[#E5E9EF]">
+                @foreach($product->branchInventories->sortBy('branch_id') as $bInv)
+                    <div class="p-4">
+                        <div class="flex items-center justify-between mb-1.5">
+                            <span class="text-[13px] font-bold text-[#1C2430]">{{ $bInv->branch?->name ?? 'Branch' }}</span>
+                            <span class="px-2 py-0.5 rounded text-[10.5px] font-bold bg-[#E7EEF7] text-[#0B3B70]">{{ $bInv->branch?->code ?? 'BR' }}</span>
+                        </div>
+                        <div class="flex items-baseline gap-4 text-[13px]">
+                            <div>
+                                <span class="text-[#5B6472] text-[11.5px]">{{ $product->isAccessory() ? 'Stock:' : 'Filled:' }}</span>
+                                <span class="font-bold text-[#1C2430] ml-0.5">{{ number_format($bInv->stock_quantity) }}</span>
+                            </div>
+                            @if(!$product->isAccessory())
+                                <div>
+                                    <span class="text-[#5B6472] text-[11.5px]">Empty:</span>
+                                    <span class="font-semibold text-[#5B6472] ml-0.5">{{ number_format($bInv->empty_quantity) }}</span>
+                                </div>
+                                <div>
+                                    <span class="text-[#5B6472] text-[11.5px]">Total:</span>
+                                    <span class="font-bold text-[#0B3B70] ml-0.5">{{ number_format($bInv->stock_quantity + $bInv->empty_quantity) }}</span>
+                                </div>
+                            @endif
+                        </div>
+                    </div>
+                @endforeach
+            </div>
+        </div>
+    @endif
+
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <!-- Recent Stock Ins -->
         <div class="bg-white border border-[#E5E9EF] rounded-[16px] overflow-hidden">

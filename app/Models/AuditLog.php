@@ -14,6 +14,7 @@ class AuditLog extends Model
     protected $fillable = [
         'event_uuid',
         'correlation_id',
+        'branch_id',
         'actor_user_id',
         'actor_name_snapshot',
         'actor_role_snapshot',
@@ -77,6 +78,11 @@ class AuditLog extends Model
         return $this->belongsTo(User::class, 'approver_user_id')->withTrashed();
     }
 
+    public function branch()
+    {
+        return $this->belongsTo(Branch::class);
+    }
+
     /*
     |--------------------------------------------------------------------------
     | Presentation Helpers (read-only; never alter stored audit data)
@@ -91,6 +97,10 @@ class AuditLog extends Model
         'stock.in.voided'                      => 'Stock-In Voided',
         'stock.out'                            => 'Stock-Out Recorded',
         'stock.out.voided'                     => 'Stock-Out Voided',
+        'transfer.dispatched'                  => 'Stock Transfer Dispatched',
+        'transfer.received'                    => 'Stock Transfer Received',
+        'transfer.discrepancy'                 => 'Stock Transfer Received with Discrepancy',
+        'transfer.cancelled'                   => 'Stock Transfer Cancelled',
         'product.created'                      => 'Product Registered',
         'product.updated'                      => 'Product Details Updated',
         'product.price_changed'                => 'Product Price Updated',
@@ -124,6 +134,7 @@ class AuditLog extends Model
     public const MODULE_LABELS = [
         'sales'           => 'Sales',
         'inventory'       => 'Inventory',
+        'transfers'       => 'Stock Transfers',
         'products'        => 'Products',
         'credit_accounts' => 'Credit Accounts',
         'payments'        => 'Payments',
@@ -157,6 +168,13 @@ class AuditLog extends Model
         'total_due'              => 'Total Due',
         'billing_period_start'   => 'Billing Period Start',
         'billing_period_end'     => 'Billing Period End',
+        'branch_name'            => 'Branch',
+        'assigned_branch'        => 'Assigned Branch',
+        'from_branch'            => 'Source Branch',
+        'to_branch'              => 'Destination Branch',
+        'driver_name'            => 'Driver Name',
+        'vehicle_plate'          => 'Vehicle Plate',
+        'discrepancy_notes'      => 'Discrepancy Notes',
     ];
 
     /** Field keys rendered as Philippine Peso amounts. */
@@ -169,6 +187,7 @@ class AuditLog extends Model
     /** Internal foreign keys that add no value next to human-readable names. */
     private const HIDDEN_FIELDS = [
         'id', 'customer_id', 'product_id', 'credit_account_id', 'payment_id', 'order_id',
+        'branch_id', 'from_branch_id', 'to_branch_id', 'stock_transfer_id',
     ];
 
     public function getActionLabelAttribute(): string

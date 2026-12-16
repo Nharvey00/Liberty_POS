@@ -3,7 +3,13 @@
         <div class="flex flex-col md:flex-row md:items-center justify-between w-full">
             <div>
                 <h1 class="font-sans text-[24px] font-bold text-gray-900 m-0">Dashboard</h1>
-                <div class="text-[13px] text-[#5B6B88] mt-1">Real-time store &amp; inventory overview</div>
+                <div class="text-[13px] text-[#5B6B88] mt-1">
+                    @if(isset($activeBranch) && $activeBranch)
+                        Real-time store &amp; inventory overview · <span class="font-bold text-[#0B3B70]">{{ $activeBranch->name }} ({{ $activeBranch->code }})</span>
+                    @else
+                        Real-time consolidated overview · <span class="font-bold text-[#0B3B70]">All Branches</span>
+                    @endif
+                </div>
             </div>
             
             @if(Auth::user()->isManagerOrOwner())
@@ -20,6 +26,17 @@
     @if(session('success'))
         <div class="mb-5 bg-[#E2F4EA] border border-[#1A8A4F] text-[#1A8A4F] px-4 py-3 rounded-xl text-[13px] font-semibold">
             {{ session('success') }}
+        </div>
+    @endif
+
+    @if(Auth::user()->isManagerOrOwner() && !empty($pendingIncomingTransfers) && $pendingIncomingTransfers > 0)
+        <div class="mb-5 bg-[#FFFBEB] border border-[#F59E0B] text-[#92400E] px-4 py-3 rounded-xl text-[13px] font-semibold flex items-center justify-between gap-3 flex-wrap">
+            <span>
+                <strong>{{ $pendingIncomingTransfers }}</strong> inter-branch stock {{ Str::plural('transfer', $pendingIncomingTransfers) }} {{ isset($activeBranch) && $activeBranch ? 'heading to ' . $activeBranch->name : 'currently in transit' }} awaiting verification &amp; receipt.
+            </span>
+            <a href="{{ route('stock-transfers.index', ['status' => 'in_transit']) }}" class="px-3 py-1.5 rounded-lg text-[12px] font-bold bg-[#B45309] text-white hover:bg-[#92400E] transition-colors no-underline">
+                Review Incoming Stock →
+            </a>
         </div>
     @endif
 

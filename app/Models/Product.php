@@ -25,6 +25,84 @@ class Product extends Model
 
     protected $appends = ['is_accessory', 'is_cylinder'];
 
+    protected static function booted(): void
+    {
+        static::created(function (Product $product) {
+            if (!\App\Services\BranchInventoryService::isSyncingProduct()) {
+                \App\Services\BranchInventoryService::initializeForProduct($product);
+            }
+        });
+
+        static::updated(function (Product $product) {
+            if (\App\Services\BranchInventoryService::isSyncingProduct()) {
+                return;
+            }
+
+            if (!\Illuminate\Support\Facades\Schema::hasTable('branch_inventory')) {
+                return;
+            }
+
+            if ($product->wasChanged(['stock_quantity', 'empty_quantity'])) {
+                $branchId = \App\Services\BranchContextService::operationalBranchId();
+                $totals = \Illuminate\Support\Facades\DB::table('branch_inventory')
+                    ->where('product_id', $product->id)
+                    ->selectRaw('COALESCE(SUM(stock_quantity), 0) as total_filled, COALESCE(SUM(empty_quantity), 0) as total_empty')
+                    ->first();
+
+                $filledDiff = $product->wasChanged('stock_quantity')
+                    ? ((int) $product->stock_quantity - (int) ($totals->total_filled ?? 0))
+                    : 0;
+                $emptyDiff = $product->wasChanged('empty_quantity')
+                    ? ((int) $product->empty_quantity - (int) ($totals->total_empty ?? 0))
+                    : 0;
+
+                if ($filledDiff !== 0 || $emptyDiff !== 0) {
+                    \App\Services\BranchInventoryService::adjustBranchStock($product, $branchId, $filledDiff, $emptyDiff);
+                }
+            }
+        });
+    }
+
+    public function increment($column, $amount = 1, array $extra = [])
+    {
+        if (
+            in_array($column, ['stock_quantity', 'empty_quantity'], true) &&
+            !\App\Services\BranchInventoryService::isSyncingProduct() &&
+            \Illuminate\Support\Facades\Schema::hasTable('branch_inventory')
+        ) {
+            $branchId = \App\Services\BranchContextService::operationalBranchId();
+            $filledDelta = $column === 'stock_quantity' ? (int) $amount : 0;
+            $emptyDelta  = $column === 'empty_quantity' ? (int) $amount : 0;
+            \App\Services\BranchInventoryService::adjustBranchStock($this, $branchId, $filledDelta, $emptyDelta);
+            if (!empty($extra)) {
+                $this->forceFill($extra)->save();
+            }
+            return 1;
+        }
+
+        return parent::increment($column, $amount, $extra);
+    }
+
+    public function decrement($column, $amount = 1, array $extra = [])
+    {
+        if (
+            in_array($column, ['stock_quantity', 'empty_quantity'], true) &&
+            !\App\Services\BranchInventoryService::isSyncingProduct() &&
+            \Illuminate\Support\Facades\Schema::hasTable('branch_inventory')
+        ) {
+            $branchId = \App\Services\BranchContextService::operationalBranchId();
+            $filledDelta = $column === 'stock_quantity' ? -((int) $amount) : 0;
+            $emptyDelta  = $column === 'empty_quantity' ? -((int) $amount) : 0;
+            \App\Services\BranchInventoryService::adjustBranchStock($this, $branchId, $filledDelta, $emptyDelta);
+            if (!empty($extra)) {
+                $this->forceFill($extra)->save();
+            }
+            return 1;
+        }
+
+        return parent::decrement($column, $amount, $extra);
+    }
+
     public function isAccessory(): bool
     {
         return is_null($this->standard_capacity_kg) || (float) $this->standard_capacity_kg <= 0;
@@ -68,6 +146,16 @@ class Product extends Model
     public function inventoryMovements()
     {
         return $this->hasMany(InventoryMovement::class);
+    }
+
+    public function branchInventories()
+    {
+        return $this->hasMany(BranchInventory::class);
+    }
+
+    public function stockForBranch(int $branchId): ?BranchInventory
+    {
+        return $this->branchInventories()->where('branch_id', $branchId)->first();
     }
 
     public function creator()

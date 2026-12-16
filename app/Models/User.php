@@ -25,7 +25,22 @@ class User extends Authenticatable
         'email',
         'password',
         'role_id',
+        'branch_id',
     ];
+
+    protected static function booted(): void
+    {
+        static::creating(function (User $user) {
+            if (
+                is_null($user->branch_id) &&
+                (int) ($user->role_id ?? 0) !== 3 &&
+                \Illuminate\Support\Facades\Schema::hasTable('branches') &&
+                \Illuminate\Support\Facades\Schema::hasColumn('users', 'branch_id')
+            ) {
+                $user->branch_id = Branch::defaultBranchId();
+            }
+        });
+    }
 
     /**
      * The accessors to append to the model's array form.
@@ -145,6 +160,26 @@ class User extends Authenticatable
     public function role()
     {
         return $this->belongsTo(Role::class);
+    }
+
+    /**
+     * Get the home branch assigned to the staff member.
+     */
+    public function branch()
+    {
+        return $this->belongsTo(Branch::class);
+    }
+
+    /**
+     * Human-readable branch assignment label for staff tables and profile cards.
+     */
+    public function getAssignedBranchLabelAttribute(): string
+    {
+        if ($this->isOwner() && is_null($this->branch_id)) {
+            return 'All Branches (Owner)';
+        }
+
+        return $this->branch?->name ?? 'Liberty Branch';
     }
 
     /**

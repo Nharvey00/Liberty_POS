@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\AuditLog;
 use App\Models\InventoryMovement;
 use App\Models\Order;
+use App\Services\BranchContextService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -20,11 +21,13 @@ class OrderController extends Controller
         }
 
         $like = DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
+        $activeBranchId = BranchContextService::activeBranchId();
         
-        $orders = Order::select('id', 'invoice_number', 'customer_id')
+        $orders = Order::select('id', 'invoice_number', 'customer_id', 'branch_id')
             ->with(['customer' => function ($q) {
                 $q->select('id', 'first_name', 'last_name', 'business_name');
             }])
+            ->when($activeBranchId !== null, fn ($q) => $q->where('branch_id', $activeBranchId))
             ->where(function ($q) use ($search, $like) {
                 $cleanSearch = preg_replace('/[^0-9]/', '', $search);
                 if (!empty($cleanSearch)) {
@@ -65,8 +68,15 @@ class OrderController extends Controller
     {
         $status = $request->query('status');
         $search = $request->query('search');
+        $activeBranchId = BranchContextService::activeBranchId();
+        $activeBranch = BranchContextService::activeBranch();
 
-        $query = Order::with(['customer', 'items.product', 'user', 'voidedByUser'])->latest();
+        $baseBranchQuery = Order::query()
+            ->when($activeBranchId !== null, fn ($q) => $q->where('branch_id', $activeBranchId));
+
+        $query = (clone $baseBranchQuery)
+            ->with(['branch', 'customer', 'items.product', 'user', 'voidedByUser'])
+            ->latest();
 
         if ($status === 'voided') {
             $query->where('status', 'voided');
@@ -89,16 +99,21 @@ class OrderController extends Controller
         }
 
         $orders = $query->paginate(15)->withQueryString();
-        $totalCount = Order::count();
-        $completedCount = Order::where('status', 'completed')->count();
-        $voidedCount = Order::where('status', 'voided')->count();
+        $totalCount = (clone $baseBranchQuery)->count();
+        $completedCount = (clone $baseBranchQuery)->where('status', 'completed')->count();
+        $voidedCount = (clone $baseBranchQuery)->where('status', 'voided')->count();
 
-        return view('orders.index', compact('orders', 'status', 'search', 'totalCount', 'completedCount', 'voidedCount'));
+        return view('orders.index', compact('orders', 'status', 'search', 'totalCount', 'completedCount', 'voidedCount', 'activeBranch'));
     }
 
     public function show(Order $order)
     {
+        if (!Auth::user()->isOwner() && $order->branch_id && (int) $order->branch_id !== BranchContextService::operationalBranchId()) {
+            abort(403, 'Unauthorized action for an order from another branch.');
+        }
+
         $order->load([
+            'branch',
             'items.product' => fn ($q) => $q->withTrashed(),
             'customer'      => fn ($q) => $q->withTrashed(),
             'user'          => fn ($q) => $q->withTrashed(),

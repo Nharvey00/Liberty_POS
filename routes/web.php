@@ -18,6 +18,8 @@ use App\Http\Controllers\TankLoanController;
 use App\Http\Controllers\OrderVoidController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\AuditLogController;
+use App\Http\Controllers\StockTransferController;
+use App\Http\Controllers\BranchSwitchController;
 
 // Public redirect
 Route::redirect('/', '/login');
@@ -79,6 +81,14 @@ Route::middleware(['auth'])->group(function () {
         Route::resource('stock-ins', StockInController::class)->only(['index', 'create', 'store']);
         Route::resource('stock-outs', StockOutController::class)->only(['index', 'create', 'store']);
 
+        // Inter-Branch Stock Transfers (Two-Phase Dispatched -> In Transit -> Received)
+        Route::get('/stock-transfers', [StockTransferController::class, 'index'])->name('stock-transfers.index');
+        Route::get('/stock-transfers/create', [StockTransferController::class, 'create'])->name('stock-transfers.create');
+        Route::post('/stock-transfers', [StockTransferController::class, 'store'])->name('stock-transfers.store');
+        Route::get('/stock-transfers/{stockTransfer}', [StockTransferController::class, 'show'])->name('stock-transfers.show');
+        Route::post('/stock-transfers/{stockTransfer}/receive', [StockTransferController::class, 'receive'])->name('stock-transfers.receive');
+        Route::post('/stock-transfers/{stockTransfer}/cancel', [StockTransferController::class, 'cancel'])->name('stock-transfers.cancel');
+
         // Customer Loaned Tanks ("Huram" Tanks Module - Phase 4)
         Route::get('/tank-loans', [TankLoanController::class, 'index'])->name('tank-loans.index');
         Route::get('/tank-loans/create', [TankLoanController::class, 'create'])->name('tank-loans.create');
@@ -108,6 +118,7 @@ Route::middleware(['auth'])->group(function () {
 
     // Level 3: Owner Administration
     Route::middleware(['role:3'])->group(function () {
+        Route::post('/branch-context', [BranchSwitchController::class, 'switchBranch'])->name('branch.switch');
         Route::resource('users', UserController::class)->except(['show']);
 
         // Phase 2: Voidable Stock In & Stock Out (Strictly Level 3 Admin Owner Only)

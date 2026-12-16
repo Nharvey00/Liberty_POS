@@ -10,6 +10,7 @@ class TankLoan extends Model
     use HasFactory;
 
     protected $fillable = [
+        'branch_id',
         'customer_id',
         'product_id',
         'stock_out_id',
@@ -70,6 +71,11 @@ class TankLoan extends Model
     public function customer()
     {
         return $this->belongsTo(Customer::class)->withTrashed();
+    }
+
+    public function branch()
+    {
+        return $this->belongsTo(Branch::class);
     }
 
     public function product()

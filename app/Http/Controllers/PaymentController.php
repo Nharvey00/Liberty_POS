@@ -7,7 +7,9 @@ use App\Models\Payment;
 use App\Models\CreditLedger;
 use App\Models\StatementOfAccount;
 use App\Http\Requests\StorePaymentRequest;
+use App\Models\Branch;
 use App\Services\AuditTrailService;
+use App\Services\BranchContextService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Auth;
 
@@ -45,8 +47,10 @@ class PaymentController extends Controller
         $notes = $validated['notes'] ?? null;
         $inputReferenceNo = $validated['reference_no'] ?? null;
         $priorRemainingBalance = 0;
+        $branchId = BranchContextService::operationalBranchId();
+        $branch = Branch::find($branchId);
 
-        DB::transaction(function () use ($amount, $paymentMethod, $notes, $inputReferenceNo, $account, &$priorRemainingBalance) {
+        DB::transaction(function () use ($amount, $paymentMethod, $notes, $inputReferenceNo, $account, $branchId, $branch, &$priorRemainingBalance) {
             AuditTrailService::resetCorrelationId();
             $correlationId = AuditTrailService::correlationId();
 
@@ -56,9 +60,10 @@ class PaymentController extends Controller
 
             $referenceNo = !empty($inputReferenceNo) ? trim($inputReferenceNo) : null;
 
-            // 1. Create the payment record with collector user_id and balance snapshots
+            // 1. Create the payment record with branch_id, collector user_id and balance snapshots
             $payment = Payment::create([
                 'credit_account_id' => $lockedAccount->id,
+                'branch_id'         => $branchId,
                 'user_id'           => Auth::id(),
                 'amount'            => $amount,
                 'payment_method'    => $paymentMethod,
@@ -70,13 +75,15 @@ class PaymentController extends Controller
 
             // Auto-number from the committed row ID so concurrent requests can never collide
             if ($referenceNo === null) {
-                $referenceNo = 'PAY-' . date('Ymd') . '-' . str_pad((string) $payment->id, 4, '0', STR_PAD_LEFT);
+                $prefix = $branch ? ('PAY-' . $branch->code . '-') : 'PAY-';
+                $referenceNo = $prefix . date('Ymd') . '-' . str_pad((string) $payment->id, 4, '0', STR_PAD_LEFT);
                 $payment->update(['reference_no' => $referenceNo]);
             }
 
             // 2. Create the corresponding credit ledger entry (double-entry)
             CreditLedger::create([
                 'credit_account_id' => $lockedAccount->id,
+                'branch_id'         => $branchId,
                 'transaction_type'  => 'Payment',
                 'amount'            => $payment->amount,
                 'order_id'          => null,
@@ -108,6 +115,7 @@ class PaymentController extends Controller
 
             AuditTrailService::record([
                 'correlation_id'        => $correlationId,
+                'branch_id'             => $branchId,
                 'module'                => 'payments',
                 'action'                => 'payment.recorded',
                 'entity_type'           => 'Payment',

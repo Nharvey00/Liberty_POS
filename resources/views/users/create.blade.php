@@ -1,9 +1,16 @@
 <x-app-layout>
     <x-slot name="header">
         <h1 class="font-sans text-[19px] font-bold text-gray-900 m-0">Add Staff Account</h1>
+        <div class="text-[12.5px] text-[#5B6472] mt-[2px]">Register a new Cashier, Manager, or Owner and assign their store branch</div>
     </x-slot>
 
-    <form method="POST" action="{{ route('users.store') }}" data-submit-once class="bg-white border border-[#E5E9EF] rounded-[16px] p-6 max-w-4xl">
+    <form method="POST" action="{{ route('users.store') }}" data-submit-once
+          x-data="{
+              selectedRole: '{{ old('role_id', '') }}',
+              selectedBranch: '{{ old('branch_id', '') }}',
+              get isOwnerRole() { return String(this.selectedRole) === '3'; }
+          }"
+          class="bg-white border border-[#E5E9EF] rounded-[16px] p-6 max-w-4xl">
         @csrf
         <div class="grid grid-cols-2 gap-4 mb-5">
             <div class="col-span-2 grid grid-cols-1 md:grid-cols-[1fr_1fr_1fr_100px] gap-3">
@@ -35,17 +42,42 @@
                 @error('email') <span class="text-[#B5504B] text-[11px] mt-1 block">{{ $message }}</span> @enderror
             </div>
 
-            <div class="col-span-2">
+            <div class="col-span-2 md:col-span-1">
                 <label for="role_id" class="block text-[11.5px] font-semibold text-[#5B6472] mb-1.5">System Access Role <span class="text-[#B5504B]">*</span></label>
-                <select name="role_id" id="role_id" required class="w-full pl-3 pr-10 py-2.5 border border-[#E5E9EF] rounded-lg text-[14px] bg-white focus:ring-[#0B3B70] focus:border-[#0B3B70]">
+                <select name="role_id" id="role_id" x-model="selectedRole" @change="if (isOwnerRole) selectedBranch = ''" required class="w-full pl-3 pr-10 py-2.5 border border-[#E5E9EF] rounded-lg text-[14px] bg-white focus:ring-[#0B3B70] focus:border-[#0B3B70]">
                     <option value="">-- Select Clearance Level --</option>
                     @foreach($roles as $role)
                         <option value="{{ $role->id }}" {{ old('role_id') == $role->id ? 'selected' : '' }}>
                             {{ $role->role_name }}
+                            @if((int) $role->id === 1) (Cashier)
+                            @elseif((int) $role->id === 2) (Branch Manager)
+                            @elseif((int) $role->id === 3) (Owner / Admin)
+                            @endif
                         </option>
                     @endforeach
                 </select>
                 @error('role_id') <span class="text-[#B5504B] text-[11px] mt-1 block">{{ $message }}</span> @enderror
+            </div>
+
+            <div class="col-span-2 md:col-span-1">
+                <label for="branch_id" class="block text-[11.5px] font-semibold text-[#5B6472] mb-1.5">
+                    Assigned Store Branch <span x-show="!isOwnerRole" class="text-[#B5504B]">*</span>
+                </label>
+                <select name="branch_id" id="branch_id" x-model="selectedBranch" :required="!isOwnerRole && selectedRole !== ''" class="w-full pl-3 pr-10 py-2.5 border border-[#E5E9EF] rounded-lg text-[14px] bg-white focus:ring-[#0B3B70] focus:border-[#0B3B70]">
+                    <template x-if="isOwnerRole">
+                        <option value="">All Branches (Universal Owner Access)</option>
+                    </template>
+                    <template x-if="!isOwnerRole">
+                        <option value="">-- Select Store Branch --</option>
+                    </template>
+                    @foreach($branches as $branch)
+                        <option value="{{ $branch->id }}" {{ old('branch_id') == $branch->id ? 'selected' : '' }}>
+                            {{ $branch->name }} ({{ $branch->code }})
+                        </option>
+                    @endforeach
+                </select>
+                <div class="text-[11px] text-[#5B6472] mt-1" x-text="isOwnerRole ? 'Owners can switch across Liberty, Bangkal, Catalunan Grande, or view consolidated totals.' : 'Cashiers and Managers operate strictly within their assigned branch.'"></div>
+                @error('branch_id') <span class="text-[#B5504B] text-[11px] mt-1 block">{{ $message }}</span> @enderror
             </div>
 
             <div class="col-span-2 md:col-span-1">

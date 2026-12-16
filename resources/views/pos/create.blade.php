@@ -1,7 +1,27 @@
 <x-app-layout>
     <x-slot name="header">
-        <h1 class="font-sans text-[19px] font-bold text-gray-900 m-0">Point of Sale</h1>
-        <div class="text-[12.5px] text-[#5B6472] mt-[2px]">Process walk-in and delivery transactions</div>
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <div>
+                <h1 class="font-sans text-[19px] font-bold text-gray-900 m-0">Point of Sale</h1>
+                <div class="text-[12.5px] text-[#5B6472] mt-[2px]">Process walk-in and delivery transactions</div>
+            </div>
+            @if(isset($activeBranch) && $activeBranch)
+                @if(Auth::user()->isOwner() && isset($branches) && $branches->count() > 1)
+                    <form method="GET" action="{{ route('pos.create') }}" class="flex items-center gap-2 self-start sm:self-auto">
+                        <span class="text-[11.5px] font-bold text-[#5B6472]">Terminal Branch:</span>
+                        <select name="branch_id" onchange="this.form.submit()" class="bg-[#E7EEF7] border border-[#C6DDF7] text-[#0B3B70] text-[12.5px] font-bold rounded-lg pl-3 pr-8 py-1.5 focus:ring-[#0B3B70] focus:border-[#0B3B70] cursor-pointer">
+                            @foreach($branches as $b)
+                                <option value="{{ $b->id }}" @selected((int) $activeBranch->id === (int) $b->id)>{{ $b->name }} ({{ $b->code }})</option>
+                            @endforeach
+                        </select>
+                    </form>
+                @else
+                    <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[12px] font-bold bg-[#E7EEF7] text-[#0B3B70] border border-[#C6DDF7] self-start sm:self-auto">
+                        Terminal: {{ $activeBranch->name }} ({{ $activeBranch->code }})
+                    </span>
+                @endif
+            @endif
+        </div>
     </x-slot>
 
     @if(session('success'))
@@ -79,6 +99,9 @@
 
             <form method="POST" action="{{ route('pos.store') }}" id="checkout-form" x-ref="checkoutForm" @submit.prevent="openCheckoutModal()" class="flex flex-col flex-1 min-h-0 overflow-hidden">
                 @csrf
+                @if(isset($activeBranch) && $activeBranch)
+                    <input type="hidden" name="branch_id" value="{{ $activeBranch->id }}">
+                @endif
                 
                 <!-- Customer Select (Fixed at top of cart) -->
                 <div class="px-4 py-2 border-b border-[#F1F5F9] bg-white shrink-0">

@@ -11,6 +11,7 @@ class Payment extends Model
 
     protected $fillable = [
         'credit_account_id',
+        'branch_id',
         'user_id',
         'amount',
         'payment_method',
@@ -30,6 +31,11 @@ class Payment extends Model
     public function creditAccount()
     {
         return $this->belongsTo(CreditAccount::class);
+    }
+
+    public function branch()
+    {
+        return $this->belongsTo(Branch::class);
     }
 
     public function user()

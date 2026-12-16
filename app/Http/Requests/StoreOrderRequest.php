@@ -16,6 +16,7 @@ class StoreOrderRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'branch_id'         => 'nullable|exists:branches,id',
             // Strictly require customer ONLY if paying by Credit
             'customer_id'       => 'required_if:payment_method,Credit|nullable|exists:customers,id',
             'payment_method'    => 'required|in:Cash,Credit',
@@ -61,6 +62,9 @@ class StoreOrderRequest extends FormRequest
 
             $orderSubtotal = 0;
             $cumulativeQtyByProduct = [];
+            $branchId = \App\Services\BranchContextService::operationalBranchId(
+                $this->filled('branch_id') ? (int) $this->input('branch_id') : null
+            );
 
             foreach ($items as $index => $item) {
                 if (!isset($item['product_id'])) {
@@ -72,12 +76,16 @@ class StoreOrderRequest extends FormRequest
                     continue;
                 }
 
+                $availableStock = \Illuminate\Support\Facades\Schema::hasTable('branch_inventory')
+                    ? (int) \App\Services\BranchInventoryService::getOrCreate($product, $branchId)->stock_quantity
+                    : (int) $product->stock_quantity;
+
                 $qty = (int)($item['quantity'] ?? 1);
                 $cumulativeQtyByProduct[$product->id] = ($cumulativeQtyByProduct[$product->id] ?? 0) + $qty;
-                if ($cumulativeQtyByProduct[$product->id] > $product->stock_quantity) {
+                if ($cumulativeQtyByProduct[$product->id] > $availableStock) {
                     $validator->errors()->add(
                         "items.{$index}.quantity",
-                        "Insufficient stock for {$product->name}. Available: {$product->stock_quantity}."
+                        "Insufficient stock for {$product->name}. Available: {$availableStock}."
                     );
                 }
 

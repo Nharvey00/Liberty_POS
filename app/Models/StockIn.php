@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 class StockIn extends Model
 {
     protected $fillable = [
+        'branch_id',
         'product_id',
         'user_id',
         'approved_by',
@@ -43,6 +44,16 @@ class StockIn extends Model
 
     protected static function booted(): void
     {
+        static::creating(function (StockIn $stockIn) {
+            if (
+                is_null($stockIn->branch_id) &&
+                \Illuminate\Support\Facades\Schema::hasTable('branches') &&
+                \Illuminate\Support\Facades\Schema::hasColumn('stock_ins', 'branch_id')
+            ) {
+                $stockIn->branch_id = \App\Services\BranchContextService::operationalBranchId();
+            }
+        });
+
         static::saving(function (StockIn $stockIn) {
             $emptyReceived = max(
                 (int) ($stockIn->attributes['empty_received_qty'] ?? 0),
@@ -76,6 +87,11 @@ class StockIn extends Model
     public function product()
     {
         return $this->belongsTo(Product::class)->withTrashed();
+    }
+
+    public function branch()
+    {
+        return $this->belongsTo(Branch::class);
     }
 
     public function user()

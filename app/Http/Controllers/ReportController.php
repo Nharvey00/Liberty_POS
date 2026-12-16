@@ -10,6 +10,8 @@ use App\Models\CreditAccount;
 use App\Models\StockIn;
 use App\Models\StockOut;
 use App\Models\User;
+use App\Services\BranchContextService;
+use App\Services\BranchInventoryService;
 use Illuminate\Http\Request;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -19,7 +21,8 @@ class ReportController extends Controller
 {
     public function index()
     {
-        return view('reports.index');
+        $activeBranch = BranchContextService::activeBranch();
+        return view('reports.index', compact('activeBranch'));
     }
 
     public function sales(Request $request)
@@ -29,12 +32,16 @@ class ReportController extends Controller
         $paymentMethod = $request->input('payment_method');
         $customerSearch = $request->input('customer_search');
         $cashierId = $request->input('cashier_id');
+        $activeBranchId = BranchContextService::activeBranchId();
+        $activeBranch = BranchContextService::activeBranch();
 
         $query = Order::with([
+            'branch',
             'customer' => fn($q) => $q->withTrashed(),
             'items.product' => fn($q) => $q->withTrashed(),
             'user' => fn($q) => $q->withTrashed(),
         ])
+            ->when($activeBranchId !== null, fn ($q) => $q->where('branch_id', $activeBranchId))
             ->whereBetween('created_at', [Carbon::parse($fromDate)->startOfDay(), Carbon::parse($toDate)->endOfDay()]);
 
         if ($paymentMethod && $paymentMethod !== 'all') {
@@ -61,11 +68,17 @@ class ReportController extends Controller
         $totalVatableSale = $totalSales / 1.12;
         $totalVat = $totalSales - $totalVatableSale;
 
-        $cashiers = User::whereIn('role_id', [1, 2, 3])->get();
+        $cashiers = User::whereIn('role_id', [1, 2, 3])
+            ->when($activeBranchId !== null, function ($q) use ($activeBranchId) {
+                $q->where(function ($sub) use ($activeBranchId) {
+                    $sub->where('branch_id', $activeBranchId)->orWhere('role_id', 3);
+                });
+            })
+            ->get();
 
         return view('reports.sales', compact(
             'orders', 'fromDate', 'toDate', 'paymentMethod', 'customerSearch', 
-            'cashierId', 'totalSales', 'totalVat', 'totalDiscounts', 'orderCount', 'cashiers'
+            'cashierId', 'totalSales', 'totalVat', 'totalDiscounts', 'orderCount', 'cashiers', 'activeBranch'
         ));
     }
 
@@ -74,6 +87,8 @@ class ReportController extends Controller
         $fromDate = $request->input('from_date', Carbon::now()->startOfMonth()->format('Y-m-d'));
         $toDate = $request->input('to_date', Carbon::now()->endOfMonth()->format('Y-m-d'));
         $productSearch = $request->input('product_search');
+        $activeBranchId = BranchContextService::activeBranchId();
+        $activeBranch = BranchContextService::activeBranch();
 
         $query = Product::withTrashed();
 
@@ -82,11 +97,15 @@ class ReportController extends Controller
             $query->where('name', $like, "%{$productSearch}%");
         }
 
-        $products = $query->get()->map(function($product) use ($fromDate, $toDate) {
+        $productCollection = $query->get();
+        BranchInventoryService::hydrateProducts($productCollection, $activeBranchId);
+
+        $products = $productCollection->map(function($product) use ($fromDate, $toDate, $activeBranchId) {
             $sold = DB::table('order_items')
                 ->join('orders', 'order_items.order_id', '=', 'orders.id')
                 ->where('order_items.product_id', $product->id)
                 ->where('orders.status', 'completed')
+                ->when($activeBranchId !== null, fn ($q) => $q->where('orders.branch_id', $activeBranchId))
                 ->whereBetween('orders.created_at', [Carbon::parse($fromDate)->startOfDay(), Carbon::parse($toDate)->endOfDay()])
                 ->sum('order_items.quantity');
                 
@@ -94,6 +113,7 @@ class ReportController extends Controller
             // and customer Huram tank returns are excluded so supplier delivery totals remain accurate.
             $stockInsQuery = StockIn::valid()
                 ->where('product_id', $product->id)
+                ->when($activeBranchId !== null, fn ($q) => $q->where('branch_id', $activeBranchId))
                 ->where(function ($q) {
                     $q->whereNull('reference_no')
                       ->orWhere(function ($sub) {
@@ -112,6 +132,7 @@ class ReportController extends Controller
 
             $stockOuts = StockOut::valid()
                 ->where('product_id', $product->id)
+                ->when($activeBranchId !== null, fn ($q) => $q->where('branch_id', $activeBranchId))
                 ->whereBetween('created_at', [Carbon::parse($fromDate)->startOfDay(), Carbon::parse($toDate)->endOfDay()])
                 ->sum('quantity_removed');
 
@@ -121,7 +142,7 @@ class ReportController extends Controller
             return $product;
         });
 
-        return view('reports.inventory', compact('products', 'fromDate', 'toDate', 'productSearch'));
+        return view('reports.inventory', compact('products', 'fromDate', 'toDate', 'productSearch', 'activeBranch'));
     }
 
     public function utang(Request $request)
@@ -194,8 +215,11 @@ class ReportController extends Controller
     {
         $monthYear = $request->input('month_year', Carbon::now()->format('Y-m'));
         $date = Carbon::parse($monthYear . '-01');
+        $activeBranchId = BranchContextService::activeBranchId();
+        $activeBranch = BranchContextService::activeBranch();
         
         $orders = Order::valid()
+            ->when($activeBranchId !== null, fn ($q) => $q->where('branch_id', $activeBranchId))
             ->with([
                 'customer' => fn($q) => $q->withTrashed(),
                 'user' => fn($q) => $q->withTrashed(),
@@ -283,8 +307,10 @@ class ReportController extends Controller
     {
         $monthYear = $request->input('month_year', Carbon::now()->format('Y-m'));
         $date = Carbon::parse($monthYear . '-01');
+        $activeBranchId = BranchContextService::activeBranchId();
 
         $orders = Order::valid()
+            ->when($activeBranchId !== null, fn ($q) => $q->where('branch_id', $activeBranchId))
             ->with([
                 'customer' => fn($q) => $q->withTrashed(),
                 'user' => fn($q) => $q->withTrashed(),
@@ -393,8 +419,10 @@ class ReportController extends Controller
         $paymentMethod = $request->input('payment_method');
         $customerSearch = $request->input('customer_search');
         $cashierId = $request->input('cashier_id');
+        $activeBranchId = BranchContextService::activeBranchId();
 
         $query = Order::valid()
+            ->when($activeBranchId !== null, fn ($q) => $q->where('branch_id', $activeBranchId))
             ->with([
                 'customer' => fn($q) => $q->withTrashed(),
                 'items.product' => fn($q) => $q->withTrashed(),

@@ -58,6 +58,7 @@
                 <thead>
                     <tr>
                         <th class="whitespace-nowrap text-left text-[11.5px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold py-3 px-4 border-b border-[#E5E9EF]">Order ID</th>
+                        <th class="whitespace-nowrap text-left text-[11.5px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold py-3 px-4 border-b border-[#E5E9EF]">Branch</th>
                         <th class="whitespace-nowrap text-left text-[11.5px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold py-3 px-4 border-b border-[#E5E9EF]">Date</th>
                         <th class="whitespace-nowrap text-left text-[11.5px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold py-3 px-4 border-b border-[#E5E9EF]">Customer</th>
                         <th class="whitespace-nowrap text-left text-[11.5px] uppercase tracking-[0.02em] text-[#5B6472] font-semibold py-3 px-4 border-b border-[#E5E9EF]">Payment</th>
@@ -77,6 +78,11 @@
                                 @if($order->invoice_number)
                                     <div class="text-[11px] text-[#5B6472] font-normal">{{ $order->invoice_number }}</div>
                                 @endif
+                            </td>
+                            <td class="py-3 px-4 text-[12px] border-b border-[#E5E9EF] whitespace-nowrap">
+                                <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#E7EEF7] text-[#0B3B70]">
+                                    {{ $order->branch?->name ?? 'Liberty Branch' }}
+                                </span>
                             </td>
                             <td class="py-3 px-4 text-[13px] border-b border-[#E5E9EF] text-[#5B6472]">{{ $order->created_at->format('M d, Y - h:i A') }}</td>
                             <td class="py-3 px-4 text-[13px] border-b border-[#E5E9EF] font-semibold">
