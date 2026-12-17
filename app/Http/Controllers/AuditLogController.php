@@ -38,6 +38,7 @@ class AuditLogController extends Controller
             InventoryMovement::TYPE_TRANSFER_OUT,
             InventoryMovement::TYPE_TRANSFER_IN,
             InventoryMovement::TYPE_TRANSFER_CANCELLED,
+            InventoryMovement::TYPE_TRANSFER_VOID,
         ]],
         'swaps'      => ['label' => 'Tank Swaps',      'types' => [
             InventoryMovement::TYPE_TANK_SWAP_IN,
@@ -313,6 +314,7 @@ class AuditLogController extends Controller
             InventoryMovement::TYPE_TRANSFER_OUT       => 'Inter-Branch Transfer (Dispatched Out)',
             InventoryMovement::TYPE_TRANSFER_IN        => 'Inter-Branch Transfer (Received In)',
             InventoryMovement::TYPE_TRANSFER_CANCELLED => 'Cancelled Transfer Restock',
+            InventoryMovement::TYPE_TRANSFER_VOID      => 'Voided Transfer Reversal',
             InventoryMovement::TYPE_TANK_SWAP_IN       => 'Tank Swap (In)',
             InventoryMovement::TYPE_TANK_SWAP_OUT      => 'Tank Swap (Out)',
             InventoryMovement::TYPE_TANK_SWAP_VOID     => 'Tank Swap Void Reversal',

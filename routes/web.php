@@ -138,6 +138,9 @@ Route::middleware(['auth'])->group(function () {
 
         // Batch 2: Voidable Tank Swaps (Strictly Level 3 Admin Owner Only)
         Route::post('/tank-swaps/{tankSwap}/void', [TankSwapController::class, 'void'])->name('tank-swaps.void');
+
+        // Voidable Inter-Branch Stock Transfers (Strictly Level 3 Admin Owner Only)
+        Route::post('/stock-transfers/{stockTransfer}/void', [StockTransferController::class, 'void'])->name('stock-transfers.void');
     });
 
 });

@@ -24,6 +24,7 @@ class InventoryMovement extends Model
     public const TYPE_TRANSFER_OUT       = 'transfer_out';
     public const TYPE_TRANSFER_IN        = 'transfer_in';
     public const TYPE_TRANSFER_CANCELLED = 'transfer_cancelled';
+    public const TYPE_TRANSFER_VOID      = 'transfer_void';
     public const TYPE_TANK_SWAP_IN       = 'tank_swap_in';
     public const TYPE_TANK_SWAP_OUT      = 'tank_swap_out';
     public const TYPE_TANK_SWAP_VOID     = 'tank_swap_void';
@@ -119,7 +120,8 @@ class InventoryMovement extends Model
             self::TYPE_INITIAL_STOCK      => 'Initial Stock Registration',
             self::TYPE_TRANSFER_OUT       => 'Inter-Branch Transfer (Dispatched Out)',
             self::TYPE_TRANSFER_IN        => 'Inter-Branch Transfer (Received In)',
-            self::TYPE_TRANSFER_CANCELLED => 'Cancelled Transfer Restock (In)',
+            self::TYPE_TRANSFER_CANCELLED => 'Aborted Transfer Restock (In)',
+            self::TYPE_TRANSFER_VOID      => 'Voided Transfer Reversal',
             self::TYPE_TANK_SWAP_IN       => 'Tank Swap (In)',
             self::TYPE_TANK_SWAP_OUT      => 'Tank Swap (Out)',
             self::TYPE_TANK_SWAP_VOID     => 'Tank Swap Void Reversal',

@@ -35,6 +35,8 @@ class StockTransferController extends Controller
             'toBranch',
             'initiator',
             'receiver',
+            'canceller',
+            'voider',
             'items.product',
         ]);
 
@@ -66,6 +68,8 @@ class StockTransferController extends Controller
                   ->orWhere('driver_name', $like, "%{$search}%")
                   ->orWhere('vehicle_plate', $like, "%{$search}%")
                   ->orWhere('notes', $like, "%{$search}%")
+                  ->orWhere('discrepancy_notes', $like, "%{$search}%")
+                  ->orWhere('void_reason', $like, "%{$search}%")
                   ->orWhereHas('fromBranch', function ($bq) use ($search, $like) {
                       $bq->where(function ($sub) use ($search, $like) {
                           $sub->where('name', $like, "%{$search}%")
@@ -350,6 +354,7 @@ class StockTransferController extends Controller
             'initiator',
             'receiver',
             'canceller',
+            'voider',
             'items.product',
         ]);
 
@@ -610,8 +615,213 @@ class StockTransferController extends Controller
             ]);
         });
 
-        return redirect()
-            ->route('stock-transfers.show', $stockTransfer)
-            ->with('success', "Transfer {$stockTransfer->transfer_number} cancelled and dispatched stock restored to {$stockTransfer->fromBranch?->name}.");
+        $redirectRoute = $request->input('redirect_to') === 'index'
+            ? redirect()->route('stock-transfers.index')
+            : redirect()->route('stock-transfers.show', $stockTransfer);
+
+        return $redirectRoute
+            ->with('success', "Transfer {$stockTransfer->transfer_number} aborted and dispatched stock restored to {$stockTransfer->fromBranch?->name}.");
+    }
+
+    public function void(Request $request, StockTransfer $stockTransfer)
+    {
+        $user = Auth::user();
+        if (!$user?->isOwner()) {
+            abort(403, 'Unauthorized action. Only the Admin Owner (Level 3) can void stock transfers.');
+        }
+
+        $validated = $request->validate([
+            'void_reason' => ['required', 'string', 'min:5', 'max:500'],
+        ]);
+
+        $voidReason = trim($validated['void_reason']);
+
+        DB::transaction(function () use ($user, $stockTransfer, $voidReason) {
+            AuditTrailService::resetCorrelationId();
+            $correlationId = AuditTrailService::correlationId();
+
+            $lockedTransfer = StockTransfer::with(['fromBranch', 'toBranch', 'items.product'])
+                ->lockForUpdate()
+                ->findOrFail($stockTransfer->id);
+
+            if ($lockedTransfer->isVoided()) {
+                throw ValidationException::withMessages([
+                    'void_reason' => 'This stock transfer has already been voided.',
+                ]);
+            }
+
+            if (!in_array($lockedTransfer->status, [StockTransfer::STATUS_IN_TRANSIT, StockTransfer::STATUS_COMPLETED], true)) {
+                throw ValidationException::withMessages([
+                    'void_reason' => "Cannot void a transfer with status '{$lockedTransfer->status_label}'. Only In Transit or Completed transfers can be voided.",
+                ]);
+            }
+
+            $wasCompleted = $lockedTransfer->isCompleted();
+            $previousStatus = $lockedTransfer->status;
+            $productIds = $lockedTransfer->items->pluck('product_id')->unique()->sort()->values()->all();
+
+            if (!empty($productIds)) {
+                Product::withTrashed()->whereIn('id', $productIds)->orderBy('id')->lockForUpdate()->get();
+            }
+
+            // Lock branch inventory rows in deterministic branch_id -> product_id order to prevent deadlocks
+            $branchIdsToLock = $wasCompleted
+                ? collect([$lockedTransfer->from_branch_id, $lockedTransfer->to_branch_id])->unique()->sort()->values()->all()
+                : [(int) $lockedTransfer->from_branch_id];
+
+            foreach ($branchIdsToLock as $lockBranchId) {
+                BranchInventoryService::lockManyInOrder($productIds, (int) $lockBranchId);
+            }
+
+            // Pre-check receiving branch inventory before mutating anything on completed transfers
+            if ($wasCompleted) {
+                foreach ($lockedTransfer->items as $transferItem) {
+                    $product = Product::withTrashed()->findOrFail($transferItem->product_id);
+                    $filledToDeduct = (int) $transferItem->filled_quantity_received;
+                    $emptyToDeduct  = $product->isAccessory() ? 0 : (int) $transferItem->empty_quantity_received;
+
+                    $destInv = BranchInventoryService::lockForUpdate($product, $lockedTransfer->to_branch_id);
+
+                    if ($filledToDeduct > 0 && (int) $destInv->stock_quantity < $filledToDeduct) {
+                        throw ValidationException::withMessages([
+                            'void_reason' => "Cannot void transfer {$lockedTransfer->transfer_number}: {$lockedTransfer->toBranch?->name} currently has only {$destInv->stock_quantity} unit(s) of '{$product->name}', which is less than the {$filledToDeduct} unit(s) received.",
+                        ]);
+                    }
+
+                    if ($emptyToDeduct > 0 && (int) $destInv->empty_quantity < $emptyToDeduct) {
+                        throw ValidationException::withMessages([
+                            'void_reason' => "Cannot void transfer {$lockedTransfer->transfer_number}: {$lockedTransfer->toBranch?->name} currently has only {$destInv->empty_quantity} empty shell(s) of '{$product->name}', which is less than the {$emptyToDeduct} empty shell(s) received.",
+                        ]);
+                    }
+                }
+            }
+
+            $voidRef = 'VOID-' . $lockedTransfer->transfer_number;
+            $auditedItems = [];
+
+            foreach ($lockedTransfer->items as $transferItem) {
+                $product = Product::withTrashed()->findOrFail($transferItem->product_id);
+                $filledSent = (int) $transferItem->filled_quantity_sent;
+                $emptySent  = $product->isAccessory() ? 0 : (int) $transferItem->empty_quantity_sent;
+
+                $destAuditSummary = null;
+
+                // 1. If transfer was already completed, reverse the received stock from the destination branch
+                if ($wasCompleted) {
+                    $filledRecv = (int) $transferItem->filled_quantity_received;
+                    $emptyRecv  = $product->isAccessory() ? 0 : (int) $transferItem->empty_quantity_received;
+
+                    $destInv          = BranchInventoryService::lockForUpdate($product, $lockedTransfer->to_branch_id);
+                    $destFilledBefore = (int) $destInv->stock_quantity;
+                    $destEmptyBefore  = (int) $destInv->empty_quantity;
+
+                    $updatedDestInv  = BranchInventoryService::adjustBranchStock($product, $lockedTransfer->to_branch_id, -$filledRecv, -$emptyRecv);
+                    $destFilledAfter = (int) $updatedDestInv->stock_quantity;
+                    $destEmptyAfter  = (int) $updatedDestInv->empty_quantity;
+
+                    InventoryLedgerService::recordMovement($product, [
+                        'branch_id'         => $lockedTransfer->to_branch_id,
+                        'reference_no'      => $voidRef,
+                        'movement_type'     => InventoryMovement::TYPE_TRANSFER_VOID,
+                        'filled_qty_before' => $destFilledBefore,
+                        'filled_qty_change' => -$filledRecv,
+                        'filled_qty_after'  => $destFilledAfter,
+                        'empty_qty_before'  => $destEmptyBefore,
+                        'empty_qty_change'  => -$emptyRecv,
+                        'empty_qty_after'   => $destEmptyAfter,
+                        'unit_cost'         => $product->cost_price,
+                        'unit_price'        => $product->price,
+                        'source_type'       => 'StockTransfer',
+                        'source_id'         => $lockedTransfer->id,
+                        'user_id'           => $user->id,
+                        'approved_by'       => $user->id,
+                        'reason'            => "Voided Transfer {$lockedTransfer->transfer_number} (Deducted from {$lockedTransfer->toBranch?->name}): {$voidReason}",
+                    ]);
+
+                    $destAuditSummary = "{$lockedTransfer->toBranch?->code}: {$destFilledBefore} -> {$destFilledAfter} Filled";
+                }
+
+                // 2. Always return the dispatched stock back to the sending branch
+                $sourceInv       = BranchInventoryService::lockForUpdate($product, $lockedTransfer->from_branch_id);
+                $srcFilledBefore = (int) $sourceInv->stock_quantity;
+                $srcEmptyBefore  = (int) $sourceInv->empty_quantity;
+
+                $updatedSrcInv  = BranchInventoryService::adjustBranchStock($product, $lockedTransfer->from_branch_id, $filledSent, $emptySent);
+                $srcFilledAfter = (int) $updatedSrcInv->stock_quantity;
+                $srcEmptyAfter  = (int) $updatedSrcInv->empty_quantity;
+
+                InventoryLedgerService::recordMovement($product, [
+                    'branch_id'         => $lockedTransfer->from_branch_id,
+                    'reference_no'      => $voidRef,
+                    'movement_type'     => InventoryMovement::TYPE_TRANSFER_VOID,
+                    'filled_qty_before' => $srcFilledBefore,
+                    'filled_qty_change' => $filledSent,
+                    'filled_qty_after'  => $srcFilledAfter,
+                    'empty_qty_before'  => $srcEmptyBefore,
+                    'empty_qty_change'  => $emptySent,
+                    'empty_qty_after'   => $srcEmptyAfter,
+                    'unit_cost'         => $product->cost_price,
+                    'unit_price'        => $product->price,
+                    'source_type'       => 'StockTransfer',
+                    'source_id'         => $lockedTransfer->id,
+                    'user_id'           => $user->id,
+                    'approved_by'       => $user->id,
+                    'reason'            => "Voided Transfer {$lockedTransfer->transfer_number} (Restored to {$lockedTransfer->fromBranch?->name}): {$voidReason}",
+                ]);
+
+                $itemSummary = [
+                    'product_name' => $product->name,
+                    'filled_sent'  => $filledSent,
+                    'empty_sent'   => $emptySent,
+                    'stock_before' => $srcFilledBefore,
+                    'stock_after'  => $srcFilledAfter,
+                ];
+                if ($destAuditSummary !== null) {
+                    $itemSummary['to_branch'] = $destAuditSummary;
+                }
+                $auditedItems[] = $itemSummary;
+            }
+
+            $lockedTransfer->update([
+                'status'      => StockTransfer::STATUS_VOIDED,
+                'voided_by'   => $user->id,
+                'voided_at'   => now(),
+                'void_reason' => $voidReason,
+            ]);
+
+            AuditTrailService::record([
+                'correlation_id'        => $correlationId,
+                'branch_id'             => $lockedTransfer->from_branch_id,
+                'module'                => 'transfers',
+                'action'                => 'transfer.voided',
+                'entity_type'           => 'StockTransfer',
+                'entity_id'             => $lockedTransfer->id,
+                'transaction_reference' => $lockedTransfer->transfer_number,
+                'status'                => 'voided',
+                'approval_status'       => 'approved',
+                'approver_user_id'      => $user->id,
+                'approved_at'           => now(),
+                'before_values'         => [
+                    'from_branch' => $lockedTransfer->fromBranch?->name,
+                    'to_branch'   => $lockedTransfer->toBranch?->name,
+                    'status'      => ucfirst(str_replace('_', ' ', $previousStatus)),
+                ],
+                'after_values'          => [
+                    'from_branch' => $lockedTransfer->fromBranch?->name,
+                    'to_branch'   => $lockedTransfer->toBranch?->name,
+                    'status'      => 'Voided',
+                    'void_reason' => $voidReason,
+                    'items'       => $auditedItems,
+                ],
+                'reason'                => $voidReason,
+            ]);
+        });
+
+        $redirectRoute = $request->input('redirect_to') === 'index'
+            ? redirect()->route('stock-transfers.index')
+            : redirect()->route('stock-transfers.show', $stockTransfer);
+
+        return $redirectRoute
+            ->with('success', "Transfer {$stockTransfer->transfer_number} has been voided and branch inventory balances reversed.");
     }
 }

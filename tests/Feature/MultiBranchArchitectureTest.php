@@ -349,4 +349,175 @@ class MultiBranchArchitectureTest extends TestCase
         $prodIndexAll->assertSee('All Branches (Consolidated Totals)');
         $this->assertEquals(44, $prodIndexAll->viewData('tankProducts')->first()->stock_quantity);
     }
+
+    public function test_stock_transfer_void_in_transit_and_completed_with_permissions_and_safeguards(): void
+    {
+        // 1. Dispatch 8 filled + 2 empty cylinders from Liberty to Bangkal (leaves Liberty at 32 filled, 8 empty)
+        $this->actingAs($this->libertyManager)->post(route('stock-transfers.store'), [
+            'from_branch_id' => $this->liberty->id,
+            'to_branch_id'   => $this->bangkal->id,
+            'items'          => [
+                ['product_id' => $this->cylinder->id, 'filled_quantity_sent' => 8, 'empty_quantity_sent' => 2],
+            ],
+        ])->assertRedirect();
+
+        $inTransitTransfer = StockTransfer::latest('id')->firstOrFail();
+        $this->assertEquals(32, BranchInventory::where('branch_id', $this->liberty->id)->where('product_id', $this->cylinder->id)->value('stock_quantity'));
+        $this->assertEquals(8, BranchInventory::where('branch_id', $this->liberty->id)->where('product_id', $this->cylinder->id)->value('empty_quantity'));
+
+        // UI Check: While in_transit, View, Verify, Abort Transport, and Void sit together and statuses use plain colored text
+        $indexRes = $this->actingAs($this->owner)->get(route('stock-transfers.index'));
+        $indexRes->assertOk();
+        $indexRes->assertSee('View');
+        $indexRes->assertSee('Verify');
+        $indexRes->assertSee('Abort Transport');
+        $indexRes->assertSee('Void');
+        $indexRes->assertDontSee('Need to recall or abort this shipment?');
+
+        $showRes = $this->actingAs($this->owner)->get(route('stock-transfers.show', $inTransitTransfer));
+        $showRes->assertOk();
+        $showRes->assertSee('Verify');
+        $showRes->assertSee('Abort Transport');
+        $showRes->assertSee('Void');
+        $showRes->assertDontSee('Need to recall or abort this shipment?');
+
+        // Managers and Cashiers cannot void (403 Forbidden)
+        $this->actingAs($this->libertyManager)->post(route('stock-transfers.void', $inTransitTransfer), [
+            'void_reason' => 'Manager attempting to void transfer',
+        ])->assertStatus(403);
+
+        $this->actingAs($this->bangkalManager)->post(route('stock-transfers.void', $inTransitTransfer), [
+            'void_reason' => 'Destination manager attempting to void',
+        ])->assertStatus(403);
+
+        $this->actingAs($this->bangkalCashier)->post(route('stock-transfers.void', $inTransitTransfer), [
+            'void_reason' => 'Cashier attempting to void transfer',
+        ])->assertStatus(403);
+
+        // Owner void requires reason >= 5 characters
+        $this->actingAs($this->owner)->post(route('stock-transfers.void', $inTransitTransfer), [
+            'void_reason' => 'abc',
+        ])->assertSessionHasErrors('void_reason');
+
+        // Owner voids in_transit transfer -> restores 8 filled + 2 empty to Liberty
+        $voidInTransitRes = $this->actingAs($this->owner)->post(route('stock-transfers.void', $inTransitTransfer), [
+            'void_reason' => 'Dispatched to wrong branch by mistake',
+        ]);
+        $voidInTransitRes->assertRedirect(route('stock-transfers.show', $inTransitTransfer));
+
+        $inTransitTransfer = $inTransitTransfer->fresh();
+        $this->assertEquals(StockTransfer::STATUS_VOIDED, $inTransitTransfer->status);
+        $this->assertEquals($this->owner->id, (int) $inTransitTransfer->voided_by);
+        $this->assertNotNull($inTransitTransfer->voided_at);
+        $this->assertEquals('Dispatched to wrong branch by mistake', $inTransitTransfer->void_reason);
+        $this->assertEquals(40, BranchInventory::where('branch_id', $this->liberty->id)->where('product_id', $this->cylinder->id)->value('stock_quantity'));
+        $this->assertEquals(10, BranchInventory::where('branch_id', $this->liberty->id)->where('product_id', $this->cylinder->id)->value('empty_quantity'));
+
+        // Voided transfer cannot be voided again, aborted, or received
+        $this->actingAs($this->owner)->post(route('stock-transfers.void', $inTransitTransfer), [
+            'void_reason' => 'Second void attempt should fail',
+        ])->assertSessionHasErrors('void_reason');
+
+        $this->actingAs($this->owner)->post(route('stock-transfers.cancel', $inTransitTransfer), [
+            'cancel_reason' => 'Abort after void should fail',
+        ])->assertStatus(403);
+
+        $tItemVoided = $inTransitTransfer->items()->firstOrFail();
+        $this->actingAs($this->bangkalManager)->post(route('stock-transfers.receive', $inTransitTransfer), [
+            'items' => [$tItemVoided->id => ['filled_quantity_received' => 8, 'empty_quantity_received' => 2]],
+        ])->assertStatus(403);
+
+        // 2. Dispatch & complete a transfer (10 filled + 3 empty cylinders + 4 accessories from Liberty to Bangkal)
+        $this->actingAs($this->libertyManager)->post(route('stock-transfers.store'), [
+            'from_branch_id' => $this->liberty->id,
+            'to_branch_id'   => $this->bangkal->id,
+            'items'          => [
+                ['product_id' => $this->cylinder->id,  'filled_quantity_sent' => 10, 'empty_quantity_sent' => 3],
+                ['product_id' => $this->accessory->id, 'filled_quantity_sent' => 4,  'empty_quantity_sent' => 0],
+            ],
+        ])->assertRedirect();
+
+        $completedTransfer = StockTransfer::latest('id')->firstOrFail();
+        $receivePayload = ['items' => []];
+        foreach ($completedTransfer->items as $ti) {
+            $receivePayload['items'][$ti->id] = [
+                'filled_quantity_received' => $ti->filled_quantity_sent,
+                'empty_quantity_received'  => $ti->empty_quantity_sent,
+            ];
+        }
+        $this->actingAs($this->bangkalManager)->post(route('stock-transfers.receive', $completedTransfer), $receivePayload)->assertRedirect();
+        $this->assertEquals(StockTransfer::STATUS_COMPLETED, $completedTransfer->fresh()->status);
+
+        // Completed transfer cannot use Abort Transport
+        $this->actingAs($this->libertyManager)->post(route('stock-transfers.cancel', $completedTransfer), [
+            'cancel_reason' => 'Cannot abort already completed transfer',
+        ])->assertStatus(403);
+
+        // Negative-stock safeguard: if Bangkal sells 4 cylinders (leaving 6 < 10 received), voiding is blocked
+        $this->actingAs($this->bangkalCashier)->post(route('pos.store'), [
+            'payment_method' => 'Cash',
+            'items'          => [
+                ['product_id' => $this->cylinder->id, 'quantity' => 4, 'is_swap' => false],
+            ],
+        ])->assertRedirect();
+        $this->assertEquals(6, BranchInventory::where('branch_id', $this->bangkal->id)->where('product_id', $this->cylinder->id)->value('stock_quantity'));
+
+        $blockedVoid = $this->actingAs($this->owner)->post(route('stock-transfers.void', $completedTransfer), [
+            'void_reason' => 'Attempt void when Bangkal already sold units',
+        ]);
+        $blockedVoid->assertSessionHasErrors('void_reason');
+        $this->assertEquals(StockTransfer::STATUS_COMPLETED, $completedTransfer->fresh()->status);
+        $this->assertEquals(30, BranchInventory::where('branch_id', $this->liberty->id)->where('product_id', $this->cylinder->id)->value('stock_quantity'));
+        $this->assertEquals(6, BranchInventory::where('branch_id', $this->bangkal->id)->where('product_id', $this->cylinder->id)->value('stock_quantity'));
+
+        // Replenish Bangkal back to >= 10 filled cylinders, then void the completed transfer -> reverses BOTH branches
+        \App\Services\BranchInventoryService::adjustBranchStock($this->cylinder, $this->bangkal->id, 4, 0);
+        $this->assertEquals(10, BranchInventory::where('branch_id', $this->bangkal->id)->where('product_id', $this->cylinder->id)->value('stock_quantity'));
+
+        $voidCompletedRes = $this->actingAs($this->owner)->post(route('stock-transfers.void', $completedTransfer), [
+            'void_reason' => 'Encoding error on completed branch transfer',
+        ]);
+        $voidCompletedRes->assertRedirect(route('stock-transfers.show', $completedTransfer));
+
+        $completedTransfer = $completedTransfer->fresh();
+        $this->assertEquals(StockTransfer::STATUS_VOIDED, $completedTransfer->status);
+        $this->assertEquals($this->owner->id, (int) $completedTransfer->voided_by);
+
+        // Liberty restored to 40 filled / 10 empty cylinders and 25 accessories; Bangkal back to 0 across all
+        $this->assertEquals(40, BranchInventory::where('branch_id', $this->liberty->id)->where('product_id', $this->cylinder->id)->value('stock_quantity'));
+        $this->assertEquals(10, BranchInventory::where('branch_id', $this->liberty->id)->where('product_id', $this->cylinder->id)->value('empty_quantity'));
+        $this->assertEquals(25, BranchInventory::where('branch_id', $this->liberty->id)->where('product_id', $this->accessory->id)->value('stock_quantity'));
+
+        $this->assertEquals(0, BranchInventory::where('branch_id', $this->bangkal->id)->where('product_id', $this->cylinder->id)->value('stock_quantity'));
+        $this->assertEquals(0, BranchInventory::where('branch_id', $this->bangkal->id)->where('product_id', $this->cylinder->id)->value('empty_quantity'));
+        $this->assertEquals(0, BranchInventory::where('branch_id', $this->bangkal->id)->where('product_id', $this->accessory->id)->value('stock_quantity'));
+
+        // Transfer history displays Voided status, voider name, and reason
+        $voidShowRes = $this->actingAs($this->owner)->get(route('stock-transfers.show', $completedTransfer));
+        $voidShowRes->assertOk();
+        $voidShowRes->assertSee('Voided');
+        $voidShowRes->assertSee($this->owner->name);
+        $voidShowRes->assertSee('Encoding error on completed branch transfer');
+
+        // 3. Discrepancy transfer cannot be voided
+        $this->actingAs($this->libertyManager)->post(route('stock-transfers.store'), [
+            'from_branch_id' => $this->liberty->id,
+            'to_branch_id'   => $this->catalunan->id,
+            'items'          => [
+                ['product_id' => $this->cylinder->id, 'filled_quantity_sent' => 4, 'empty_quantity_sent' => 0],
+            ],
+        ])->assertRedirect();
+        $discTransfer = StockTransfer::latest('id')->firstOrFail();
+        $discItem = $discTransfer->items()->firstOrFail();
+
+        $this->actingAs($this->owner)->post(route('stock-transfers.receive', $discTransfer), [
+            'items'             => [$discItem->id => ['filled_quantity_received' => 3, 'empty_quantity_received' => 0]],
+            'discrepancy_notes' => '1 cylinder held back for valve check',
+        ])->assertRedirect();
+        $this->assertEquals(StockTransfer::STATUS_DISCREPANCY, $discTransfer->fresh()->status);
+
+        $this->actingAs($this->owner)->post(route('stock-transfers.void', $discTransfer), [
+            'void_reason' => 'Discrepancy transfers must not be voidable',
+        ])->assertSessionHasErrors('void_reason');
+    }
 }
